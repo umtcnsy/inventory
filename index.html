@@ -12,9 +12,9 @@
   <link rel="apple-touch-icon" href="icon.svg" />
   <title>Envanter & Oda Sayım Uygulaması</title>
   <script src="seed_data.js"></script>
+  <script src="xlsx.full.min.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class'
@@ -93,9 +93,9 @@
 
   <!-- ÜST BAR (SOL ÜSTTE AYARLAR BUTONU İLE) -->
   <header class="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-30 shadow-sm">
-    <div class="max-w-5xl mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-2">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 min-h-14 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
       <!-- SOL ÜST: KUTUCUKSUZ SADECE YAZI AYARLAR + BAŞLIK -->
-      <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button id="topLeftSettingsBtn" onclick="openSettingsModal()" class="bg-transparent border-0 p-1 font-extrabold text-sm sm:text-base text-slate-900 dark:text-white hover:opacity-75 transition shrink-0">
           <span id="lblSettingsBtn">Ayarlar</span>
         </button>
@@ -103,30 +103,30 @@
 
         <div class="truncate">
           <h1 id="lblAppTitle" class="font-extrabold text-sm sm:text-lg leading-tight text-slate-900 dark:text-white truncate">Envanter Sayım</h1>
-          <p id="lblAppSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Oda & Laptop Seri No Takip</p>
+          <p id="lblAppSubtitle" class="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate">Oda & Laptop Seri No Takip</p>
         </div>
       </div>
 
       <!-- SAĞ ÜST: TELEFONA KUR, LAPTOP EXCEL, EXCEL YÜKLE & EXCEL İNDİR -->
-      <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-end shrink-0">
         <button id="pwaInstallBtn" onclick="installPWA()" class="hidden items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl btn-primary text-xs font-bold shadow-sm transition">
           <i data-lucide="smartphone" class="w-4 h-4"></i>
           <span id="lblInstallApp">Telefona Kur</span>
         </button>
 
-        <button onclick="openLaptopExcelModal()" class="flex items-center gap-1 px-2 sm:px-3 py-2 rounded-xl btn-primary text-[11px] sm:text-sm font-bold shadow-xs transition">
-          <i data-lucide="laptop" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+        <button onclick="openLaptopExcelModal()" class="flex-1 sm:flex-none flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl btn-primary text-[11px] sm:text-sm font-bold shadow-xs transition whitespace-nowrap">
+          <i data-lucide="laptop" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"></i>
           <span id="lblLaptopExcelBtn">Laptop Excel</span>
         </button>
 
-        <label class="flex items-center gap-1 px-2 sm:px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-[11px] sm:text-sm font-bold shadow-xs transition cursor-pointer">
-          <i data-lucide="upload" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+        <label class="flex-1 sm:flex-none flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-[11px] sm:text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap">
+          <i data-lucide="upload" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"></i>
           <span id="lblImportExcel">Excel Yükle</span>
-          <input id="excelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" onchange="importExcelFile(event)" />
+          <input id="excelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values,*/*" class="hidden" onchange="importExcelFile(event)" />
         </label>
 
-        <button onclick="exportExcel()" class="flex items-center gap-1 px-2 sm:px-3 py-2 rounded-xl btn-secondary text-[11px] sm:text-sm font-bold shadow-xs transition">
-          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+        <button onclick="exportExcel()" class="flex-1 sm:flex-none flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl btn-secondary text-[11px] sm:text-sm font-bold shadow-xs transition whitespace-nowrap">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"></i>
           <span id="lblExportExcel">Excel İndir</span>
         </button>
       </div>
@@ -453,7 +453,7 @@
           <label class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i>
             <span id="lblBackupUpload">Yedek Yükle</span>
-            <input type="file" accept=".xml,.json" class="hidden" onchange="importBackupFile(event)" />
+            <input type="file" accept=".xml,.json,application/xml,text/xml,application/json,*/*" class="hidden" onchange="importBackupFile(event)" />
           </label>
         </div>
         <div class="grid grid-cols-2 gap-2">
@@ -488,7 +488,7 @@
           <label class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-[11px] font-bold cursor-pointer">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i>
             <span id="lblSingleLaptopImport">Excel Yükle</span>
-            <input id="singleLaptopExcelInput" type="file" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" onchange="importLaptopExcelFile(event, true)" />
+            <input id="singleLaptopExcelInput" type="file" accept=".xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values,*/*" class="hidden" onchange="importLaptopExcelFile(event, true)" />
           </label>
           <button type="button" onclick="exportSingleLaptopExcel()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg btn-secondary text-[11px] font-bold">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
@@ -764,7 +764,7 @@
         <label class="py-3 px-4 rounded-xl btn-secondary text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
           <i data-lucide="upload" class="w-4 h-4"></i>
           <span id="lblLaptopImportBtn">Laptop Excel Yükle</span>
-          <input id="laptopExcelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" onchange="importLaptopExcelFile(event, false)" />
+          <input id="laptopExcelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values,*/*" class="hidden" onchange="importLaptopExcelFile(event, false)" />
         </label>
       </div>
     </div>
@@ -2790,15 +2790,77 @@
       document.getElementById('lightboxImage').src = '';
     }
 
+    function blobToBase64Raw(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          const idx = dataUrl.indexOf(',');
+          resolve(idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
     async function downloadOrShareFile(blob, filename) {
+      // 1. Android / iOS Native APK (Capacitor Filesystem + Share — Android WebView blob indirmesini çözer!)
       try {
-        const file = new File([blob], filename, { type: blob.type });
+        const cap = window.Capacitor;
+        const isNative = cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) || cap.platform === 'android' || cap.platform === 'ios');
+        const plugins = cap && cap.Plugins;
+        if (isNative && plugins && plugins.Filesystem) {
+          const base64 = await blobToBase64Raw(blob);
+          const written = await plugins.Filesystem.writeFile({
+            path: filename,
+            data: base64,
+            directory: 'CACHE'
+          });
+          let fileUri = written && written.uri;
+          if (!fileUri && typeof plugins.Filesystem.getUri === 'function') {
+            const uriRes = await plugins.Filesystem.getUri({
+              path: filename,
+              directory: 'CACHE'
+            });
+            fileUri = uriRes && uriRes.uri;
+          }
+          // Ayrıca telefonun Belgeler (Documents/EnvanterSayim) klasörüne de kalıcı kopya yazmayı dene
+          try {
+            await plugins.Filesystem.writeFile({
+              path: 'EnvanterSayim/' + filename,
+              data: base64,
+              directory: 'DOCUMENTS',
+              recursive: true
+            });
+          } catch (eDoc) {}
+
+          if (plugins.Share && fileUri) {
+            await plugins.Share.share({
+              title: filename,
+              url: fileUri,
+              dialogTitle: T('Dosyayı Kaydet / Paylaş', 'Save / Share File')
+            });
+            return;
+          }
+          showToast(T(`Dosya kaydedildi: Documents/EnvanterSayim/${filename}`, `Saved: Documents/EnvanterSayim/${filename}`), 'success');
+          return;
+        }
+      } catch (eCap) {
+        if (eCap && /cancel/i.test(String(eCap.message || ''))) return;
+      }
+
+      // 2. Mobil Tarayıcı (Chrome / Safari) Web Share API
+      try {
+        const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
         if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
           await navigator.share({ files: [file], title: filename });
           return;
         }
-      } catch (e) {}
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
 
+      // 3. Standart Tarayıcı İndirmesi (PC / Mobil Fallback)
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -3065,30 +3127,51 @@
     }
 
     function readExcelFileToSheets(file, allowSingleRow, onReady) {
-      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      const ext = ((file.name || '').includes('.') ? file.name.split('.').pop() : '').toLowerCase();
+      const mime = (file.type || '').toLowerCase();
       const reader = new FileReader();
 
       reader.onload = (e) => {
         try {
           let sheets = [];
           const minRows = allowSingleRow ? 1 : 2;
-          if ((ext === 'xlsx' || ext === 'xlsm' || ext === 'xls') && window.XLSX) {
-            const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const buf = e.target.result;
+          const bytes = new Uint8Array(buf);
+          // Android içerik sağlayıcıları (Drive/WhatsApp/Dosyalar) bazen uzantıyı gizler; dosya imzasından (magic bytes) algıla
+          const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B;
+          const isOle = bytes.length >= 4 && bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0;
+          const isExcel = ext === 'xlsx' || ext === 'xlsm' || ext === 'xls' || isZip || isOle || /spreadsheet|excel/i.test(mime);
+          const isCsv = ext === 'csv' || ext === 'txt' || ext === 'tsv' || /csv|text\/plain/i.test(mime);
+
+          const extractXlsxSheets = () => {
+            const out = [];
+            const wb = XLSX.read(bytes, { type: 'array' });
             wb.SheetNames.forEach(name => {
               const ws = wb.Sheets[name];
               const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
                 .map(r => r.map(cell => String(cell == null ? '' : cell).replace(/\u00A0/g, ' ').trim()))
                 .filter(r => r.some(c => c !== ''));
-              if (rows.length >= minRows) sheets.push(rows);
+              if (rows.length >= minRows) out.push(rows);
             });
-          } else if (ext === 'csv') {
-            const text = typeof e.target.result === 'string'
-              ? e.target.result
-              : decodeCsvBytesSmart(e.target.result);
+            return out;
+          };
+
+          if (isExcel && window.XLSX) {
+            sheets = extractXlsxSheets();
+          } else if (isCsv) {
+            const text = decodeCsvBytesSmart(buf);
             const rows = parseCsvText(text);
             if (rows.length >= minRows) sheets.push(rows);
           } else {
-            throw new Error(T('XLSX okumak için internet bağlantısı veya CSV formatı gerekir.', 'Internet connection for XLSX or CSV format is required.'));
+            // Uzantısı belirsiz Android dosyası: önce XLSX/XLS, olmazsa CSV olarak dene
+            if (window.XLSX) {
+              try { sheets = extractXlsxSheets(); } catch (eXlsx) {}
+            }
+            if (sheets.length === 0) {
+              const text = decodeCsvBytesSmart(buf);
+              const rows = parseCsvText(text);
+              if (rows.length >= minRows) sheets.push(rows);
+            }
           }
 
           if (sheets.length === 0) {
@@ -3101,11 +3184,7 @@
         }
       };
 
-      if (ext === 'csv' && !window.XLSX) {
-        reader.readAsText(file, 'utf-8');
-      } else {
-        reader.readAsArrayBuffer(file);
-      }
+      reader.readAsArrayBuffer(file);
     }
 
     function openExcelImportModeModal(fileName, sheets, ctx) {

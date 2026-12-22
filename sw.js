@@ -1,8 +1,9 @@
-const CACHE_NAME = 'envanter-sayim-v7';
+const CACHE_NAME = 'envanter-sayim-v8';
 const ASSETS = [
   './',
   './index.html',
   './seed_data.js',
+  './xlsx.full.min.js',
   './manifest.json',
   './icon.svg'
 ];
