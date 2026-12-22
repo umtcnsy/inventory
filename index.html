@@ -117,7 +117,7 @@
         <label class="flex-1 sm:flex-none flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-[11px] sm:text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap">
           <i data-lucide="upload" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"></i>
           <span id="lblImportExcel">Excel Yükle</span>
-          <input id="excelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values,*/*" class="hidden" onchange="importExcelFile(event)" />
+          <input id="excelImportInput" type="file" accept="*/*" class="hidden" onchange="importExcelFile(event)" />
         </label>
 
         <button onclick="exportExcel()" class="flex-1 sm:flex-none flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl btn-secondary text-[11px] sm:text-sm font-bold shadow-xs transition whitespace-nowrap">
@@ -566,7 +566,7 @@
           <label class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i>
             <span id="lblBackupUpload">Yedek Yükle</span>
-            <input type="file" accept=".xml,.json,application/xml,text/xml,application/json,*/*" class="hidden" onchange="importBackupFile(event)" />
+            <input type="file" accept="*/*" class="hidden" onchange="importBackupFile(event)" />
           </label>
         </div>
         <div class="grid grid-cols-2 gap-2">
@@ -601,7 +601,7 @@
           <label class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-[11px] font-bold cursor-pointer">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i>
             <span id="lblSingleLaptopImport">Excel Yükle</span>
-            <input id="singleLaptopExcelInput" type="file" accept=".xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values,*/*" class="hidden" onchange="importLaptopExcelFile(event, true)" />
+            <input id="singleLaptopExcelInput" type="file" accept="*/*" class="hidden" onchange="importLaptopExcelFile(event, true)" />
           </label>
           <button type="button" onclick="exportSingleLaptopExcel()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg btn-secondary text-[11px] font-bold">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
@@ -886,7 +886,7 @@
         <label class="py-3 px-4 rounded-xl btn-secondary text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
           <i data-lucide="upload" class="w-4 h-4"></i>
           <span id="lblLaptopImportBtn">Laptop Excel Yükle</span>
-          <input id="laptopExcelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values,*/*" class="hidden" onchange="importLaptopExcelFile(event, false)" />
+          <input id="laptopExcelImportInput" type="file" accept="*/*" class="hidden" onchange="importLaptopExcelFile(event, false)" />
         </label>
       </div>
     </div>
@@ -1751,7 +1751,7 @@
       const firstRadio = document.querySelector('input[name="pageCopyMode"][value="copy_with_qty"]');
       if (firstRadio) firstRadio.checked = true;
       document.getElementById('pageModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
       setTimeout(() => document.getElementById('pageNameInput').focus(), 50);
     }
 
@@ -1765,7 +1765,7 @@
       document.getElementById('pageNameInput').value = getPageDisplayName(active);
       document.getElementById('pageCopyModeWrap').classList.add('hidden');
       document.getElementById('pageModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
       setTimeout(() => document.getElementById('pageNameInput').focus(), 50);
     }
 
@@ -2235,7 +2235,7 @@
     function openSettingsModal() {
       renderSettingsControls();
       document.getElementById('settingsModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeSettingsModal() {
@@ -2412,7 +2412,7 @@
           viewLaptopTable.classList.remove('hidden');
           renderLaptopTableViewWeb();
         }
-        lucide.createIcons();
+        safeCreateIcons();
         return;
       }
 
@@ -2436,7 +2436,7 @@
         renderComparisonView();
       }
 
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     // =========================================================================
@@ -3032,11 +3032,12 @@
         XLSX.utils.book_append_sheet(wb, ws, T('Karsilastirma', 'Comparison'));
         const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
         const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        await downloadOrShareFile(blob, `${filePrefix}_${dateStr}.xlsx`);
-        showToast(T('Karşılaştırma Excel (.xlsx) indirildi', 'Comparison Excel (.xlsx) exported'), 'success');
+        const res = await downloadOrShareFile(blob, `${filePrefix}_${dateStr}.xlsx`);
+        notifyExportResult(res, T('Karşılaştırma Excel (.xlsx) indirildi', 'Comparison Excel (.xlsx) exported'));
       } else {
         const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
-        await downloadOrShareFile(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `${filePrefix}_${dateStr}.csv`);
+        const res = await downloadOrShareFile(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `${filePrefix}_${dateStr}.csv`);
+        notifyExportResult(res, T('Karşılaştırma CSV indirildi', 'Comparison CSV exported'));
       }
     }
 
@@ -3059,7 +3060,7 @@
             </button>
           </div>
         `;
-        lucide.createIcons();
+        safeCreateIcons();
         return;
       }
 
@@ -3110,7 +3111,7 @@
         `;
       }).join('');
 
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function openRoomModal(roomId = null) {
@@ -3283,7 +3284,7 @@
             </button>
           </div>
         `;
-        lucide.createIcons();
+        safeCreateIcons();
         return;
       }
 
@@ -3397,7 +3398,7 @@
         `;
       }).join('');
 
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     // =========================================================================
@@ -3421,7 +3422,7 @@
 
       renderSerialTableRows();
       document.getElementById('serialTableModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
       setTimeout(() => document.getElementById('serialNoInput').focus(), 60);
     }
 
@@ -3725,7 +3726,7 @@
         `;
       }).join('');
 
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     async function quickAddExistingProductToRoom(productId, addQty = 1) {
@@ -3897,7 +3898,7 @@
           </div>
         `;
       }).join('');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function openNewCatalogProductModal() {
@@ -4188,7 +4189,7 @@
           </div>
         `;
       }).join('');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function openLightbox(productId) {
@@ -4217,13 +4218,37 @@
       });
     }
 
+    function safeCreateIcons() {
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } catch (e) {}
+    }
+
+    function notifyExportResult(res, defaultSuccessMsg) {
+      if (!res) return;
+      if (res.mode === 'cancelled') return;
+      if (res.ok) {
+        if (res.mode === 'saved' && res.savedPath) {
+          showToast(T(`Dosya kaydedildi: ${res.savedPath}`, `File saved: ${res.savedPath}`), 'success');
+        } else if (res.mode === 'shared' && res.savedPath) {
+          showToast(T(`Excel hazır (Kopya: ${res.savedPath})`, `Excel ready (Copy: ${res.savedPath})`), 'success');
+        } else {
+          showToast(defaultSuccessMsg, 'success');
+        }
+      } else {
+        showToast(T('Dosya kaydedilemedi: ', 'Failed to export file: ') + (res.error || ''), 'error');
+      }
+    }
+
     async function downloadOrShareFile(blob, filename) {
       // 1. Android / iOS Native APK (Capacitor Filesystem + Share — Android WebView blob indirmesini çözer!)
-      try {
-        const cap = window.Capacitor;
-        const isNative = cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) || cap.platform === 'android' || cap.platform === 'ios');
-        const plugins = cap && cap.Plugins;
-        if (isNative && plugins && plugins.Filesystem) {
+      const cap = window.Capacitor;
+      const isNative = cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) || cap.platform === 'android' || cap.platform === 'ios');
+      const plugins = cap && cap.Plugins;
+      if (isNative && plugins && plugins.Filesystem) {
+        try {
           const base64 = await blobToBase64Raw(blob);
           const written = await plugins.Filesystem.writeFile({
             path: filename,
@@ -4238,7 +4263,9 @@
             });
             fileUri = uriRes && uriRes.uri;
           }
-          // Ayrıca telefonun Belgeler (Documents/EnvanterSayim) klasörüne de kalıcı kopya yazmayı dene
+
+          // Ayrıca telefonun Belgeler (Documents/EnvanterSayim) klasörüne kalıcı kopya yazmayı dene
+          let savedPath = '';
           try {
             await plugins.Filesystem.writeFile({
               path: 'EnvanterSayim/' + filename,
@@ -4246,21 +4273,42 @@
               directory: 'DOCUMENTS',
               recursive: true
             });
+            savedPath = `Documents/EnvanterSayim/${filename}`;
           } catch (eDoc) {}
 
           if (plugins.Share && fileUri) {
-            await plugins.Share.share({
-              title: filename,
-              url: fileUri,
-              dialogTitle: T('Dosyayı Kaydet / Paylaş', 'Save / Share File')
-            });
-            return;
+            try {
+              // Capacitor 6 Android'de yerel dosya paylaşımı için öncelikle files: [uri], olmazsa url: uri dene
+              try {
+                await plugins.Share.share({
+                  title: filename,
+                  files: [fileUri],
+                  dialogTitle: T('Excel Dosyasını Kaydet / Paylaş', 'Save / Share Excel File')
+                });
+              } catch (eFiles) {
+                if (eFiles && /cancel/i.test(String(eFiles.message || ''))) {
+                  return { ok: Boolean(savedPath), mode: savedPath ? 'saved' : 'cancelled', savedPath };
+                }
+                await plugins.Share.share({
+                  title: filename,
+                  url: fileUri,
+                  dialogTitle: T('Excel Dosyasını Kaydet / Paylaş', 'Save / Share Excel File')
+                });
+              }
+              return { ok: true, mode: 'shared', savedPath };
+            } catch (eShare) {
+              if (eShare && /cancel/i.test(String(eShare.message || ''))) {
+                return { ok: Boolean(savedPath), mode: savedPath ? 'saved' : 'cancelled', savedPath };
+              }
+              if (savedPath) return { ok: true, mode: 'saved', savedPath };
+              return { ok: false, mode: 'error', error: String(eShare?.message || eShare || '') };
+            }
           }
-          showToast(T(`Dosya kaydedildi: Documents/EnvanterSayim/${filename}`, `Saved: Documents/EnvanterSayim/${filename}`), 'success');
-          return;
+          if (savedPath) return { ok: true, mode: 'saved', savedPath };
+          return { ok: false, mode: 'error', error: T('Paylaşım eklentisi bulunamadı', 'Share plugin unavailable') };
+        } catch (eCap) {
+          return { ok: false, mode: 'error', error: String(eCap?.message || eCap || '') };
         }
-      } catch (eCap) {
-        if (eCap && /cancel/i.test(String(eCap.message || ''))) return;
       }
 
       // 2. Mobil Tarayıcı (Chrome / Safari) Web Share API
@@ -4268,13 +4316,13 @@
         const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
         if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
           await navigator.share({ files: [file], title: filename });
-          return;
+          return { ok: true, mode: 'shared', savedPath: '' };
         }
       } catch (e) {
-        if (e && e.name === 'AbortError') return;
+        if (e && e.name === 'AbortError') return { ok: false, mode: 'cancelled', savedPath: '' };
       }
 
-      // 3. Standart Tarayıcı İndirmesi (PC / Mobil Fallback)
+      // 3. Standart Tarayıcı İndirmesi (PC / Mobil Tarayıcı Fallback)
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -4282,8 +4330,8 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      // İndirme tamamlanmadan blob URL'yi iptal etmemek için gecikmeli temizle
       setTimeout(() => URL.revokeObjectURL(url), 10000);
+      return { ok: true, mode: 'downloaded', savedPath: '' };
     }
 
     let pendingExcelSheets = null;
@@ -4291,7 +4339,7 @@
 
     function openLaptopExcelModal() {
       document.getElementById('laptopExcelModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeLaptopExcelModal() {
@@ -4533,13 +4581,13 @@
 
         const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
         const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        await downloadOrShareFile(blob, `Envanter_${dateStr}.xlsx`);
-        showToast(T('Genel Envanter Excel (.xlsx) indirildi', 'General Inventory Excel (.xlsx) exported'), 'success');
+        const res = await downloadOrShareFile(blob, `Envanter_${dateStr}.xlsx`);
+        notifyExportResult(res, T('Genel Envanter Excel (.xlsx) indirildi', 'General Inventory Excel (.xlsx) exported'));
       } else {
         const csvContent = '\uFEFF' + sheet1Rows.map(r => r.map(cell => `"${String(cell == null ? '' : cell).replace(/"/g, '""')}"`).join(';')).join('\r\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        await downloadOrShareFile(blob, `Envanter_${dateStr}.csv`);
-        showToast(T('Excel (CSV) indirildi', 'Excel (CSV) exported'), 'success');
+        const res = await downloadOrShareFile(blob, `Envanter_${dateStr}.csv`);
+        notifyExportResult(res, T('Excel (CSV) indirildi', 'Excel (CSV) exported'));
       }
     }
 
@@ -4553,7 +4601,12 @@
         T('NOT', 'NOTES'),
         T('TARİH', 'DATE')
       ]];
-      (laptopTable.records || []).forEach((r, i) => {
+      const recs = laptopTable.records || [];
+      if (recs.length === 0) {
+        rows.push([1, 'dell laptop', '', '', T('Aktif', 'Active'), '', new Date().toISOString().slice(0, 10)]);
+        return rows;
+      }
+      recs.forEach((r, i) => {
         rows.push([
           i + 1,
           r.brandModel || '',
@@ -4621,13 +4674,13 @@
 
         const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
         const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        await downloadOrShareFile(blob, `${baseName}.xlsx`);
-        showToast(T('Laptop Envanteri Excel (.xlsx) indirildi', 'Laptop Inventory Excel (.xlsx) exported'), 'success');
+        const res = await downloadOrShareFile(blob, `${baseName}.xlsx`);
+        notifyExportResult(res, T('Laptop Envanteri Excel (.xlsx) indirildi', 'Laptop Inventory Excel (.xlsx) exported'));
       } else {
         const csvContent = '\uFEFF' + rows.map(r => r.map(cell => `"${String(cell == null ? '' : cell).replace(/"/g, '""')}"`).join(';')).join('\r\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        await downloadOrShareFile(blob, `${baseName}.csv`);
-        showToast(T('Laptop Excel (CSV) indirildi', 'Laptop Excel (CSV) exported'), 'success');
+        const res = await downloadOrShareFile(blob, `${baseName}.csv`);
+        notifyExportResult(res, T('Laptop Excel (CSV) indirildi', 'Laptop Excel (CSV) exported'));
       }
     }
 
@@ -4641,13 +4694,15 @@
     function readExcelFileToSheets(file, allowSingleRow, onReady) {
       const ext = ((file.name || '').includes('.') ? file.name.split('.').pop() : '').toLowerCase();
       const mime = (file.type || '').toLowerCase();
-      const reader = new FileReader();
 
-      reader.onload = (e) => {
+      const processBuffer = (buf) => {
         try {
+          if (!buf || buf.byteLength === 0) {
+            showToast(T('Seçilen dosya boş veya okunamadı! Bulut (Drive) dosyasıysa önce telefona indirip seçin.', 'Selected file is empty or unreadable! If from cloud storage, download it locally first.'), 'error');
+            return;
+          }
           let sheets = [];
           const minRows = allowSingleRow ? 1 : 2;
-          const buf = e.target.result;
           const bytes = new Uint8Array(buf);
           // Android içerik sağlayıcıları (Drive/WhatsApp/Dosyalar) bazen uzantıyı gizler; dosya imzasından (magic bytes) algıla
           const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B;
@@ -4696,7 +4751,20 @@
         }
       };
 
-      reader.readAsArrayBuffer(file);
+      const readViaFileReader = () => {
+        const reader = new FileReader();
+        reader.onload = (e) => processBuffer(e.target.result);
+        reader.onerror = () => {
+          showToast(T('Dosya telefondan okunamadı! Google Drive/bulut dosyası ise önce cihaza indirip seçin.', 'Could not read file from phone! If from Drive/cloud, download to device first.'), 'error');
+        };
+        reader.readAsArrayBuffer(file);
+      };
+
+      if (typeof file.arrayBuffer === 'function') {
+        file.arrayBuffer().then(processBuffer).catch(readViaFileReader);
+      } else {
+        readViaFileReader();
+      }
     }
 
     function openExcelImportModeModal(fileName, sheets, ctx) {
@@ -4731,7 +4799,7 @@
       }
 
       document.getElementById('excelImportModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function importExcelFile(event) {
@@ -5399,7 +5467,8 @@
 
       const blob = new Blob([xml], { type: 'application/xml;charset=utf-8;' });
       closeSettingsModal();
-      await downloadOrShareFile(blob, 'envanter_verisi.xml');
+      const res = await downloadOrShareFile(blob, 'envanter_verisi.xml');
+      notifyExportResult(res, T('PC XML yedeği indirildi', 'PC XML backup exported'));
     }
 
     function importBackupFile(event) {

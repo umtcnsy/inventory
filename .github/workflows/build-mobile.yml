@@ -34,6 +34,27 @@ jobs:
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
           npx cap init "Envanter Sayim" "com.umtcnsy.envantersayim" --web-dir www
           npx cap add android
+          mkdir -p android/app/src/main/res/xml
+          cat << 'EOF' > android/app/src/main/res/xml/file_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <cache-path name="my_cache_images" path="." />
+              <external-cache-path name="my_external_cache" path="." />
+              <files-path name="my_files" path="." />
+              <external-files-path name="my_external_files" path="." />
+              <external-path name="my_images" path="." />
+          </paths>
+          EOF
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          perms = """    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+          """
+          if "WRITE_EXTERNAL_STORAGE" not in s:
+              s = s.replace("<application", perms + "    <application", 1)
+              open(p, "w", encoding="utf-8").write(s)
+          '
           npx cap sync android
           cd android
           chmod +x gradlew
