@@ -24,24 +24,45 @@ namespace EnvanterSayimApp
     public static class ExcelHelper
     {
         // =====================================================================
-        // 1. GERÇEK .XLSX EXPORT (2 SEKME: "Envanter" MATRİS + "Laptop_Seri_Nolar")
+        // 1. GERÇEK .XLSX EXPORT
+        //    - GENEL ENVANTER: Tek sekme ("Envanter" matris — laptop içermez)
+        //    - LAPTOP ENVANTERİ: 2 sekme ("Laptop_Seri_Nolar" + "Laptop_Matris")
         // =====================================================================
         public static void ExportToXlsx(InventoryStore store, string filePath)
         {
             AppHelper.SyncActivePageRooms(store);
+            if (store.IsLaptopMode)
+            {
+                ExportLaptopsToXlsx(store, filePath);
+                return;
+            }
+
             bool isEn = store.Language == "en";
             string sheet1Name = SanitizeSheetName(isEn ? "Inventory" : "Envanter");
-            string sheet2Name = SanitizeSheetName(isEn ? "Laptop_Serials" : "Laptop_Seri_Nolar");
 
-            // Sheet 1 (Matris): Room | Ürün 1 | Ürün 2 | ...
+            // Sheet 1 (Matris): Room | Ürün 1 | Ürün 2 | ... (Sadece Genel Envanter)
             var products = (store.Products ?? new List<ProductItem>()).ToList();
             var rooms = (store.Rooms ?? new List<RoomData>()).ToList();
-            var sheet1Rows = new List<List<object>>();
+            var sheet1Rows = BuildMatrixRows(products, rooms, isEn);
 
-            var header1 = new List<object> { "Room" };
+            WriteXlsxSafely(filePath, zip =>
+            {
+                WriteZipText(zip, "[Content_Types].xml", BuildSingleSheetContentTypesXml());
+                WriteZipText(zip, "_rels/.rels", BuildRootRelsXml());
+                WriteZipText(zip, "xl/workbook.xml", BuildSingleSheetWorkbookXml(sheet1Name));
+                WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
+                WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
+                WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(sheet1Rows, new[] { 20.0 }, 18.0));
+            });
+        }
+
+        private static List<List<object>> BuildMatrixRows(List<ProductItem> products, List<RoomData> rooms, bool isEn)
+        {
+            var sheetRows = new List<List<object>>();
+            var header = new List<object> { "Room" };
             foreach (var p in products)
-                header1.Add(AppHelper.LocalizeText(p.Name, isEn));
-            sheet1Rows.Add(header1);
+                header.Add(AppHelper.LocalizeText(p.Name, isEn));
+            sheetRows.Add(header);
 
             foreach (var room in rooms)
             {
@@ -49,16 +70,41 @@ namespace EnvanterSayimApp
                 foreach (var p in products)
                 {
                     int qty = room.GetQuantity(p.Id);
-                    if (qty > 0)
-                        row.Add(qty);
-                    else
-                        row.Add("");
+                    row.Add(qty > 0 ? (object)qty : "");
                 }
-                sheet1Rows.Add(row);
+                sheetRows.Add(row);
+            }
+            return sheetRows;
+        }
+
+        // =====================================================================
+        // 1B. LAPTOP ENVANTERİ İÇİN AYRI .XLSX VE .CSV EXPORT
+        // =====================================================================
+        public static void ExportLaptopsToXlsx(InventoryStore store, string filePath, RoomData filterRoom = null, ProductItem filterProduct = null)
+        {
+            AppHelper.SyncActivePageRooms(store);
+            bool isEn = store.Language == "en";
+            var rows = BuildLaptopSheetRows(store, filterRoom, filterProduct);
+
+            if (filterRoom != null || filterProduct != null)
+            {
+                string sheetName = SanitizeSheetName(isEn ? "Laptop_List" : "Laptop_Listesi");
+                WriteXlsxSafely(filePath, zip =>
+                {
+                    WriteZipText(zip, "[Content_Types].xml", BuildSingleSheetContentTypesXml());
+                    WriteZipText(zip, "_rels/.rels", BuildRootRelsXml());
+                    WriteZipText(zip, "xl/workbook.xml", BuildSingleSheetWorkbookXml(sheetName));
+                    WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
+                    WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
+                    WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
+                });
+                return;
             }
 
-            // Sheet 2 (Laptop/PC Seri Numaraları): Room | Laptop | NO | SERİ NO | DURUM
-            var sheet2Rows = BuildLaptopSheetRows(store, null, null);
+            // Tam Laptop Envanteri dışa aktarımı: 1) Seri No Tablosu + 2) Oda x Laptop Matrisi
+            string sheet1Name = SanitizeSheetName(isEn ? "Laptop_Serials" : "Laptop_Seri_Nolar");
+            string sheet2Name = SanitizeSheetName(isEn ? "Laptop_Matrix" : "Laptop_Matris");
+            var matrixRows = BuildMatrixRows(store.LaptopProducts ?? new List<ProductItem>(), store.LaptopRooms ?? new List<RoomData>(), isEn);
 
             WriteXlsxSafely(filePath, zip =>
             {
@@ -67,29 +113,8 @@ namespace EnvanterSayimApp
                 WriteZipText(zip, "xl/workbook.xml", BuildWorkbookXml(sheet1Name, sheet2Name));
                 WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildWorkbookRelsXml());
                 WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
-                WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(sheet1Rows, new[] { 20.0 }, 18.0));
-                WriteZipText(zip, "xl/worksheets/sheet2.xml", BuildWorksheetXml(sheet2Rows, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
-            });
-        }
-
-        // =====================================================================
-        // 1B. SADECE LAPTOPLAR İÇİN AYRI .XLSX VE .CSV EXPORT
-        // =====================================================================
-        public static void ExportLaptopsToXlsx(InventoryStore store, string filePath, RoomData filterRoom = null, ProductItem filterProduct = null)
-        {
-            AppHelper.SyncActivePageRooms(store);
-            bool isEn = store.Language == "en";
-            string sheetName = SanitizeSheetName(isEn ? "Laptop_List" : "Laptop_Listesi");
-            var rows = BuildLaptopSheetRows(store, filterRoom, filterProduct);
-
-            WriteXlsxSafely(filePath, zip =>
-            {
-                WriteZipText(zip, "[Content_Types].xml", BuildSingleSheetContentTypesXml());
-                WriteZipText(zip, "_rels/.rels", BuildRootRelsXml());
-                WriteZipText(zip, "xl/workbook.xml", BuildSingleSheetWorkbookXml(sheetName));
-                WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
-                WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
                 WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
+                WriteZipText(zip, "xl/worksheets/sheet2.xml", BuildWorksheetXml(matrixRows, new[] { 20.0 }, 18.0));
             });
         }
 
@@ -189,7 +214,7 @@ namespace EnvanterSayimApp
         private static List<List<object>> BuildLaptopSheetRows(InventoryStore store, RoomData filterRoom, ProductItem filterProduct)
         {
             bool isEn = store.Language == "en";
-            var products = (store.Products ?? new List<ProductItem>()).ToList();
+            var products = (store.LaptopProducts ?? new List<ProductItem>()).ToList();
             var rows = new List<List<object>>();
             rows.Add(new List<object>
             {
@@ -200,7 +225,7 @@ namespace EnvanterSayimApp
                 isEn ? "STATUS" : "DURUM"
             });
 
-            var targetRooms = filterRoom != null ? new List<RoomData> { filterRoom } : (store.Rooms ?? new List<RoomData>());
+            var targetRooms = filterRoom != null ? new List<RoomData> { filterRoom } : (store.LaptopRooms ?? new List<RoomData>());
             bool anySerialWritten = false;
 
             foreach (var room in targetRooms)
@@ -214,9 +239,6 @@ namespace EnvanterSayimApp
                     if (prod == null) continue;
 
                     var serials = item.Serials ?? new List<SerialRecord>();
-                    bool isLaptop = AppHelper.IsLaptopProduct(prod.Name);
-                    if (filterProduct == null && !isLaptop && serials.Count == 0) continue;
-
                     string prodLabel = AppHelper.LocalizeText(prod.Name, isEn);
                     int writtenForThis = 0;
 
@@ -239,7 +261,7 @@ namespace EnvanterSayimApp
 
                     // Adet > kayıtlı seri no ise kullanıcının Excel'de rahat doldurması için kalan boş şablon satırlarını ekle
                     int targetRows = Math.Min(Math.Max(0, item.Quantity), 50);
-                    if ((isLaptop || filterProduct != null) && targetRows > writtenForThis)
+                    if (targetRows > writtenForThis)
                     {
                         for (int k = writtenForThis + 1; k <= targetRows; k++)
                         {
@@ -259,8 +281,8 @@ namespace EnvanterSayimApp
             // Hiç satır yoksa kullanıcıya hazır örnek başlık altı boş şablon satırı bırak
             if (!anySerialWritten && rows.Count == 1)
             {
-                string defaultRoom = filterRoom != null ? filterRoom.Name : (store.Rooms?.FirstOrDefault()?.Name ?? "inventory");
-                string defaultProd = filterProduct != null ? AppHelper.LocalizeText(filterProduct.Name, isEn) : "dell laptop";
+                string defaultRoom = filterRoom != null ? filterRoom.Name : (store.LaptopRooms?.FirstOrDefault()?.Name ?? "inventory");
+                string defaultProd = filterProduct != null ? AppHelper.LocalizeText(filterProduct.Name, isEn) : (products.FirstOrDefault() != null ? AppHelper.LocalizeText(products[0].Name, isEn) : "dell laptop");
                 rows.Add(new List<object> { defaultRoom, defaultProd, 1, "", isEn ? "Active" : "Aktif" });
             }
 
@@ -492,11 +514,17 @@ namespace EnvanterSayimApp
 
         // =====================================================================
         // 2. GERÇEK .XLSX / .XLSM / .XLS / .CSV IMPORT
-        //    (MATRİS + TERS MATRİS + DETAY SATIR + LAPTOP SERİ NO TAM DESTEKLİ)
+        //    - GENEL ENVANTER: Sadece Genel Envanter (Matris / Ters Matris / Detay; laptop seri no sayfasını ayırır)
+        //    - LAPTOP ENVANTERİ: Laptop Seri No + Laptop Matris/Detay tam destekli
         // =====================================================================
         public static ExcelImportResult ImportFromExcelOrCsv(InventoryStore store, string filePath, bool replaceExistingRooms)
         {
             AppHelper.SyncActivePageRooms(store);
+            if (store.IsLaptopMode)
+            {
+                return ImportLaptopsFromExcelOrCsv(store, filePath, replaceExistingRooms);
+            }
+
             var allSheets = ReadAnySpreadsheetSheets(filePath);
             if (allSheets.Count == 0)
                 throw new Exception("Dosyada okunabilir veri bulunamadı.");
@@ -508,6 +536,7 @@ namespace EnvanterSayimApp
 
             var result = new ExcelImportResult();
             var allTouchedRooms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool sawOnlySerialSheet = false;
 
             foreach (var sheetRows in allSheets)
             {
@@ -520,7 +549,6 @@ namespace EnvanterSayimApp
                 var normHeader = header.Select(NormalizeHeader).ToList();
                 if (normHeader.Count(h => !string.IsNullOrEmpty(h)) < 2) continue;
 
-                // 1) Laptop Seri No Tablosu mu? (SERİ NO / SERIAL NO başlığı içeriyorsa — ancak "Serial Table" gibi özet rapor sütununu detay tablosundan ayır!)
                 int serialColIdx = FindSerialColumnIndex(normHeader);
                 int detailQtyColIdx = FindQuantityColumnIndex(normHeader);
                 int detailProdColIdx = FindProductColumnIndex(normHeader);
@@ -528,23 +556,20 @@ namespace EnvanterSayimApp
 
                 if (detailRoomColIdx >= 0 && detailProdColIdx >= 0 && detailQtyColIdx >= 0)
                 {
-                    // 2) Satır / Detay Tablosu (Room | Note | Product | Quantity | Serial Table...)
-                    ImportDetailSheet(store, sheetRows, headerRowIdx, normHeader, detailRoomColIdx, detailProdColIdx, detailQtyColIdx, result, allTouchedRooms);
+                    ImportDetailSheet(store, sheetRows, headerRowIdx, normHeader, detailRoomColIdx, detailProdColIdx, detailQtyColIdx, result, allTouchedRooms, false);
                 }
                 else if (serialColIdx >= 0)
                 {
-                    // 1) Laptop Seri No Tablosu (Room | Laptop | NO | SERİ NO | DURUM)
-                    ImportSerialSheet(store, sheetRows, headerRowIdx, normHeader, serialColIdx, result, allTouchedRooms);
+                    // Genel Envanter'de Laptop Seri No sekmesini karıştırma!
+                    sawOnlySerialSheet = true;
                 }
                 else if (IsTransposedProductMatrix(normHeader))
                 {
-                    // 3) Ters Matris (Product | Total | Oda 1 | Oda 2 | ...)
-                    ImportTransposedMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms);
+                    ImportTransposedMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms, false);
                 }
                 else
                 {
-                    // 4) Standart Matris (Room | kablolu mouse | HyperX headset | logitec | ...)
-                    ImportMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms);
+                    ImportMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms, false);
                 }
             }
 
@@ -557,7 +582,13 @@ namespace EnvanterSayimApp
                     store.Rooms.Clear();
                     store.Rooms.AddRange(backupRooms);
                 }
-                throw new Exception("Dosyada içe aktarılacak oda/ürün satırı bulunamadı.\n\nDesteklenen formatlar:\n• Matris: Room | ürün1 | ürün2 ...\n• Liste: Room | Product | Quantity\n• Laptop: Room | Laptop | NO | SERİ NO | DURUM");
+                if (sawOnlySerialSheet)
+                {
+                    throw new Exception(store.Language == "en"
+                        ? "This file is a Laptop Serial List. Please switch to 'Laptop Inventory' at the top and click 'Import Laptop Excel'."
+                        : "Bu dosya bir Laptop Seri No listesi! Yüklemek için üstten 'Laptop Envanteri' bölümüne geçip 'Laptop Excel Yükle' butonunu kullanın.");
+                }
+                throw new Exception("Dosyada içe aktarılacak oda/ürün satırı bulunamadı.\n\nDesteklenen formatlar:\n• Matris: Room | ürün1 | ürün2 ...\n• Liste: Room | Product | Quantity");
             }
 
             AppHelper.SyncActivePageRooms(store);
@@ -631,7 +662,8 @@ namespace EnvanterSayimApp
             int prodColIdx,
             int qtyColIdx,
             ExcelImportResult result,
-            HashSet<string> touchedRooms)
+            HashSet<string> touchedRooms,
+            bool useLaptopBucket)
         {
             int noteColIdx = normHeader.FindIndex(h => h == "NOTE" || h == "ACIKLAMA" || h == "NOT");
             int serialListColIdx = normHeader.FindIndex(h =>
@@ -652,7 +684,7 @@ namespace EnvanterSayimApp
                 if (normRoom == "ROOM" || normRoom == "ODA" || normRoom.StartsWith("GENEL TOPLAM") || normRoom == "TOTAL" || normRoom == "TOPLAM")
                     continue;
 
-                var room = FindOrCreateRoom(store, roomName);
+                var room = FindOrCreateRoom(store, roomName, useLaptopBucket);
                 if (noteColIdx >= 0 && noteColIdx < row.Count)
                 {
                     string note = CleanCell(row[noteColIdx]);
@@ -661,7 +693,7 @@ namespace EnvanterSayimApp
                 }
                 touchedRooms.Add(room.Id);
 
-                var prod = FindOrCreateProduct(store, prodName, result);
+                var prod = FindOrCreateProduct(store, prodName, result, useLaptopBucket);
 
                 if (TryParseQuantity(qtyText, out int qty))
                 {
@@ -672,8 +704,8 @@ namespace EnvanterSayimApp
                     }
                 }
 
-                // Eğer "Serial Table (#1 SN-01 [Aktif] | #2 ...)" sütunu varsa onu da otomatik işle
-                if (serialListColIdx >= 0 && serialListColIdx < row.Count)
+                // Eğer Laptop Envanterindeysek ve "Serial Table (#1 SN-01 [Aktif] | #2 ...)" sütunu varsa onu da işle
+                if (useLaptopBucket && serialListColIdx >= 0 && serialListColIdx < row.Count)
                 {
                     string rawSerials = CleanCell(row[serialListColIdx]);
                     if (!string.IsNullOrWhiteSpace(rawSerials))
@@ -706,7 +738,8 @@ namespace EnvanterSayimApp
             List<string> header,
             List<string> normHeader,
             ExcelImportResult result,
-            HashSet<string> touchedRooms)
+            HashSet<string> touchedRooms,
+            bool useLaptopBucket)
         {
             int prodColIdx = normHeader.FindIndex(h => !string.IsNullOrEmpty(h));
             if (prodColIdx < 0) prodColIdx = 0;
@@ -719,7 +752,7 @@ namespace EnvanterSayimApp
                 if (string.IsNullOrWhiteSpace(rawRoom)) continue;
                 if (nh == "TOTAL" || nh == "TOPLAM" || nh == "GENEL TOPLAM") continue;
 
-                var room = FindOrCreateRoom(store, rawRoom);
+                var room = FindOrCreateRoom(store, rawRoom, useLaptopBucket);
                 colToRoom[c] = room;
                 touchedRooms.Add(room.Id);
             }
@@ -733,7 +766,7 @@ namespace EnvanterSayimApp
                 string np = NormalizeHeader(prodName);
                 if (np == "TOTAL" || np == "TOPLAM" || np.StartsWith("GENEL TOPLAM")) continue;
 
-                var prod = FindOrCreateProduct(store, prodName, result);
+                var prod = FindOrCreateProduct(store, prodName, result, useLaptopBucket);
                 foreach (var kv in colToRoom)
                 {
                     if (kv.Key >= row.Count) continue;
@@ -758,7 +791,8 @@ namespace EnvanterSayimApp
             List<string> header,
             List<string> normHeader,
             ExcelImportResult result,
-            HashSet<string> touchedRooms)
+            HashSet<string> touchedRooms,
+            bool useLaptopBucket)
         {
             int roomColIdx = FindRoomColumnIndex(normHeader);
             if (roomColIdx < 0)
@@ -776,7 +810,7 @@ namespace EnvanterSayimApp
                 if (string.IsNullOrWhiteSpace(rawProdName)) continue;
                 if (nh == "TOTAL" || nh == "TOPLAM" || nh == "GENEL TOPLAM") continue;
 
-                var prod = FindOrCreateProduct(store, rawProdName, result);
+                var prod = FindOrCreateProduct(store, rawProdName, result, useLaptopBucket);
                 colToProduct[c] = prod;
             }
 
@@ -786,7 +820,7 @@ namespace EnvanterSayimApp
                 if (row == null || roomColIdx >= row.Count) continue;
 
                 string roomName = CleanCell(row[roomColIdx]);
-                // Boş oda satırlarını (örneğin kullanıcının ekran görüntüsündeki 6-7. boş satırlar) atla
+                // Boş oda satırlarını atla
                 if (string.IsNullOrWhiteSpace(roomName)) continue;
 
                 string normRoom = NormalizeHeader(roomName);
@@ -794,7 +828,7 @@ namespace EnvanterSayimApp
                     normRoom.StartsWith("GENEL TOPLAM") || normRoom == "TOTAL" || normRoom == "TOPLAM")
                     continue;
 
-                var room = FindOrCreateRoom(store, roomName);
+                var room = FindOrCreateRoom(store, roomName, useLaptopBucket);
                 touchedRooms.Add(room.Id);
 
                 foreach (var kv in colToProduct)
@@ -839,12 +873,13 @@ namespace EnvanterSayimApp
         }
 
         // =====================================================================
-        // 2B. SADECE LAPTOPLAR İÇİN AYRI .XLSX / .XLSM / .XLS / .CSV IMPORT
+        // 2B. LAPTOP ENVANTERİ İÇİN AYRI .XLSX / .XLSM / .XLS / .CSV IMPORT
+        //     (SERİ NO TABLOSU + LAPTOP MATRİS / DETAY TAM DESTEKLİ)
         // =====================================================================
         public static ExcelImportResult ImportLaptopsFromExcelOrCsv(
             InventoryStore store,
             string filePath,
-            bool replaceExistingSerials,
+            bool replaceExisting,
             RoomData targetRoom = null,
             ProductItem targetProduct = null)
         {
@@ -853,30 +888,15 @@ namespace EnvanterSayimApp
             if (allSheets.Count == 0)
                 throw new Exception("Dosyada okunabilir laptop verisi bulunamadı.");
 
-            // Önce SERİ NO / SERIAL NO başlığı taşıyan sekmeleri (ilk 12 satırda) bul
-            var serialSheets = new List<Tuple<List<List<string>>, int, List<string>, int>>();
-            foreach (var sheetRows in allSheets)
-            {
-                if (sheetRows == null || sheetRows.Count == 0) continue;
-                int limit = Math.Min(sheetRows.Count, 12);
-                for (int r = 0; r < limit; r++)
-                {
-                    var normHeader = sheetRows[r].Select(h => NormalizeHeader(CleanCell(h))).ToList();
-                    int serialColIdx = FindSerialColumnIndex(normHeader);
-                    if (serialColIdx >= 0)
-                    {
-                        serialSheets.Add(Tuple.Create(sheetRows, r, normHeader, serialColIdx));
-                        break;
-                    }
-                }
-            }
+            // Güvenli yedek (replace başarısız olursa geri yükle)
+            var backupRooms = (replaceExisting && targetRoom == null && targetProduct == null)
+                ? AppHelper.CloneRooms(store.LaptopRooms, false)
+                : null;
+            var backupSerials = (replaceExisting && targetRoom != null && targetProduct != null)
+                ? targetRoom.GetSerials(targetProduct.Id).Select(s => new SerialRecord { Id = s.Id, SerialNo = s.SerialNo, Status = s.Status }).ToList()
+                : null;
 
-            if (serialSheets.Count == 0 && (targetRoom == null || targetProduct == null))
-            {
-                throw new Exception("Laptop listesinde 'SERİ NO' veya 'SERIAL NO' sütun başlığı bulunamadı.\nÖrnek başlık: Room | Laptop | NO | SERİ NO | DURUM");
-            }
-
-            if (replaceExistingSerials)
+            if (replaceExisting)
             {
                 if (targetRoom != null && targetProduct != null)
                 {
@@ -884,70 +904,132 @@ namespace EnvanterSayimApp
                 }
                 else
                 {
-                    foreach (var r in store.Rooms)
-                    {
-                        foreach (var it in r.Items)
-                        {
-                            var prod = store.Products.FirstOrDefault(p => p.Id == it.ProductId);
-                            if (prod != null && (AppHelper.IsLaptopProduct(prod.Name) || (it.Serials != null && it.Serials.Count > 0)))
-                            {
-                                it.Serials?.Clear();
-                            }
-                        }
-                    }
+                    store.LaptopRooms.Clear();
                 }
             }
 
             var result = new ExcelImportResult();
             var allTouchedRooms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            if (serialSheets.Count > 0)
+            // Tek laptop tablosundan yükleniyorsa sadece seri no odaklı oku
+            if (targetRoom != null && targetProduct != null)
             {
-                foreach (var tuple in serialSheets)
+                var serialSheets = new List<Tuple<List<List<string>>, int, List<string>, int>>();
+                foreach (var sheetRows in allSheets)
                 {
-                    ImportSerialSheet(store, tuple.Item1, tuple.Item2, tuple.Item3, tuple.Item4, result, allTouchedRooms, targetRoom, targetProduct);
-                }
-            }
-            else if (targetRoom != null && targetProduct != null)
-            {
-                // Tek laptop tablosundan yükleniyorsa ve başlık yoksa (düz 1-2-3 sütunlu seri no listesi)
-                var sheetRows = allSheets[0];
-                foreach (var row in sheetRows)
-                {
-                    if (row == null || row.Count == 0) continue;
-                    string sNo = "";
-                    string status = "";
-                    if (row.Count == 1)
+                    if (sheetRows == null || sheetRows.Count == 0) continue;
+                    int limit = Math.Min(sheetRows.Count, 12);
+                    for (int r = 0; r < limit; r++)
                     {
-                        sNo = CleanCell(row[0]);
-                    }
-                    else
-                    {
-                        string c0 = CleanCell(row[0]);
-                        string c1 = CleanCell(row[1]);
-                        string c2 = row.Count > 2 ? CleanCell(row[2]) : "";
-                        if (int.TryParse(c0, out _) && !string.IsNullOrWhiteSpace(c1))
+                        var normHeader = sheetRows[r].Select(h => NormalizeHeader(CleanCell(h))).ToList();
+                        int serialColIdx = FindSerialColumnIndex(normHeader);
+                        if (serialColIdx >= 0)
                         {
-                            sNo = c1;
-                            status = c2;
+                            serialSheets.Add(Tuple.Create(sheetRows, r, normHeader, serialColIdx));
+                            break;
+                        }
+                    }
+                }
+
+                if (serialSheets.Count > 0)
+                {
+                    foreach (var tuple in serialSheets)
+                        ImportSerialSheet(store, tuple.Item1, tuple.Item2, tuple.Item3, tuple.Item4, result, allTouchedRooms, targetRoom, targetProduct);
+                }
+                else
+                {
+                    var sheetRows = allSheets[0];
+                    foreach (var row in sheetRows)
+                    {
+                        if (row == null || row.Count == 0) continue;
+                        string sNo = "";
+                        string status = "";
+                        if (row.Count == 1)
+                        {
+                            sNo = CleanCell(row[0]);
                         }
                         else
                         {
-                            sNo = c0;
-                            status = c1;
+                            string c0 = CleanCell(row[0]);
+                            string c1 = CleanCell(row[1]);
+                            string c2 = row.Count > 2 ? CleanCell(row[2]) : "";
+                            if (int.TryParse(c0, out _) && !string.IsNullOrWhiteSpace(c1))
+                            {
+                                sNo = c1;
+                                status = c2;
+                            }
+                            else
+                            {
+                                sNo = c0;
+                                status = c1;
+                            }
                         }
+
+                        if (string.IsNullOrWhiteSpace(sNo)) continue;
+                        string hCheck = NormalizeHeader(sNo);
+                        if (hCheck == "SERI NO" || hCheck == "SERIAL NO" || hCheck == "NO") continue;
+
+                        if (string.IsNullOrWhiteSpace(status)) status = store.Language == "en" ? "Active" : "Aktif";
+                        UpsertSerial(targetRoom, targetProduct, sNo, status, result, allTouchedRooms);
                     }
+                }
+            }
+            else
+            {
+                // Tam Laptop Envanteri import: hem SERİ NO sekmelerini hem Matris / Detay sekmelerini destekle!
+                foreach (var sheetRows in allSheets)
+                {
+                    if (sheetRows == null || sheetRows.Count < 2) continue;
 
-                    if (string.IsNullOrWhiteSpace(sNo)) continue;
-                    string hCheck = NormalizeHeader(sNo);
-                    if (hCheck == "SERI NO" || hCheck == "SERIAL NO" || hCheck == "NO") continue;
+                    int headerRowIdx = FindBestHeaderRow(sheetRows);
+                    if (headerRowIdx < 0 || headerRowIdx >= sheetRows.Count - 1) continue;
 
-                    if (string.IsNullOrWhiteSpace(status)) status = store.Language == "en" ? "Active" : "Aktif";
-                    UpsertSerial(targetRoom, targetProduct, sNo, status, result, allTouchedRooms);
+                    var header = sheetRows[headerRowIdx].Select(h => CleanCell(h)).ToList();
+                    var normHeader = header.Select(NormalizeHeader).ToList();
+                    if (normHeader.Count(h => !string.IsNullOrEmpty(h)) < 2) continue;
+
+                    int serialColIdx = FindSerialColumnIndex(normHeader);
+                    int detailQtyColIdx = FindQuantityColumnIndex(normHeader);
+                    int detailProdColIdx = FindProductColumnIndex(normHeader);
+                    int detailRoomColIdx = FindRoomColumnIndex(normHeader);
+
+                    if (serialColIdx >= 0)
+                    {
+                        ImportSerialSheet(store, sheetRows, headerRowIdx, normHeader, serialColIdx, result, allTouchedRooms, null, null);
+                    }
+                    else if (detailRoomColIdx >= 0 && detailProdColIdx >= 0 && detailQtyColIdx >= 0)
+                    {
+                        ImportDetailSheet(store, sheetRows, headerRowIdx, normHeader, detailRoomColIdx, detailProdColIdx, detailQtyColIdx, result, allTouchedRooms, true);
+                    }
+                    else if (IsTransposedProductMatrix(normHeader))
+                    {
+                        ImportTransposedMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms, true);
+                    }
+                    else
+                    {
+                        ImportMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms, true);
+                    }
                 }
             }
 
             result.RoomsImported = allTouchedRooms.Count;
+
+            if (result.RoomsImported == 0 && result.CellEntriesUpdated == 0 && result.SerialsImported == 0 && result.SerialsUpdated == 0)
+            {
+                if (replaceExisting && backupRooms != null)
+                {
+                    store.LaptopRooms.Clear();
+                    store.LaptopRooms.AddRange(backupRooms);
+                }
+                if (replaceExisting && backupSerials != null && targetRoom != null && targetProduct != null)
+                {
+                    var list = targetRoom.GetSerials(targetProduct.Id);
+                    list.Clear();
+                    list.AddRange(backupSerials);
+                }
+                throw new Exception("Dosyada içe aktarılacak laptop satırı bulunamadı.\n\nDesteklenen formatlar:\n• Seri No: Room | Laptop | NO | SERİ NO | DURUM\n• Matris: Room | acer laptop | dell laptop ...");
+            }
+
             AppHelper.SyncActivePageRooms(store);
             return result;
         }
@@ -988,13 +1070,13 @@ namespace EnvanterSayimApp
                 if (defaultRoom != null && (string.IsNullOrWhiteSpace(roomName) || defaultProduct != null))
                     room = defaultRoom;
                 else
-                    room = FindOrCreateRoom(store, string.IsNullOrWhiteSpace(roomName) ? (defaultRoom?.Name ?? "inventory") : roomName);
+                    room = FindOrCreateRoom(store, string.IsNullOrWhiteSpace(roomName) ? (defaultRoom?.Name ?? "inventory") : roomName, true);
 
                 ProductItem prod;
                 if (defaultProduct != null && (string.IsNullOrWhiteSpace(prodName) || defaultRoom != null))
                     prod = defaultProduct;
                 else
-                    prod = FindOrCreateProduct(store, string.IsNullOrWhiteSpace(prodName) ? (defaultProduct?.Name ?? "laptop") : prodName, result);
+                    prod = FindOrCreateProduct(store, string.IsNullOrWhiteSpace(prodName) ? (defaultProduct?.Name ?? "laptop") : prodName, result, true);
 
                 UpsertSerial(room, prod, serialNo, status, result, touchedRooms);
             }
@@ -1033,29 +1115,31 @@ namespace EnvanterSayimApp
             }
         }
 
-        private static RoomData FindOrCreateRoom(InventoryStore store, string roomName)
+        private static RoomData FindOrCreateRoom(InventoryStore store, string roomName, bool useLaptopBucket)
         {
+            var rooms = useLaptopBucket ? store.LaptopRooms : store.Rooms;
             string normalized = NormalizeSpaces(roomName);
-            var existing = store.Rooms.FirstOrDefault(r =>
+            var existing = rooms.FirstOrDefault(r =>
                 NormalizeSpaces(r.Name).Equals(normalized, StringComparison.OrdinalIgnoreCase));
             if (existing != null) return existing;
 
             var newRoom = new RoomData
             {
-                Id = "r_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                Id = (useLaptopBucket ? "lr_" : "r_") + Guid.NewGuid().ToString("N").Substring(0, 10),
                 Name = normalized,
                 Note = ""
             };
-            store.Rooms.Add(newRoom);
+            rooms.Add(newRoom);
             return newRoom;
         }
 
-        private static ProductItem FindOrCreateProduct(InventoryStore store, string rawName, ExcelImportResult result)
+        private static ProductItem FindOrCreateProduct(InventoryStore store, string rawName, ExcelImportResult result, bool useLaptopBucket)
         {
+            var products = useLaptopBucket ? store.LaptopProducts : store.Products;
             string clean = NormalizeSpaces(rawName);
             string cleanEn = AppHelper.LocalizeText(clean, true);
 
-            var existing = store.Products.FirstOrDefault(p =>
+            var existing = products.FirstOrDefault(p =>
             {
                 string pNorm = NormalizeSpaces(p.Name);
                 string pEn = AppHelper.LocalizeText(pNorm, true);
@@ -1068,11 +1152,11 @@ namespace EnvanterSayimApp
 
             var created = new ProductItem
             {
-                Id = "p_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                Id = (useLaptopBucket ? "lp_" : "p_") + Guid.NewGuid().ToString("N").Substring(0, 10),
                 Name = clean,
                 PhotoBase64 = null
             };
-            store.Products.Add(created);
+            products.Add(created);
             result.ProductsAdded++;
             return created;
         }

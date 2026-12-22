@@ -115,10 +115,51 @@ namespace EnvanterSayimApp
         public bool DarkMode { get; set; } = true;     // Dark / Light Mode
         public string Language { get; set; } = "tr";   // "tr" | "en"
         public int ColorTheme { get; set; } = 0;       // 0: Siyah & Beyaz, 1: Siyah & Altın, 2: Siyah & Kırmızı, 3: Gece Mavisi & Turkuaz
+        public string ActiveInventoryType { get; set; } = "general"; // "general" | "laptop"
+        public bool LaptopSeparated { get; set; } = false;
+
+        // 1) GENEL ENVANTER (Laptop hariç tüm ekipmanlar)
         public string ActivePageId { get; set; } = "";
         public List<ProductItem> Products { get; set; } = new List<ProductItem>();
         public List<RoomData> Rooms { get; set; } = new List<RoomData>();
         public List<InventoryPage> Pages { get; set; } = new List<InventoryPage>();
+
+        // 2) LAPTOP ENVANTERİ (Tamamen ayrı odalar, laptop modelleri, seri nolar ve aylık sayfalar)
+        public string LaptopActivePageId { get; set; } = "";
+        public List<ProductItem> LaptopProducts { get; set; } = new List<ProductItem>();
+        public List<RoomData> LaptopRooms { get; set; } = new List<RoomData>();
+        public List<InventoryPage> LaptopPages { get; set; } = new List<InventoryPage>();
+
+        [XmlIgnore]
+        public bool IsLaptopMode => string.Equals(ActiveInventoryType, "laptop", StringComparison.OrdinalIgnoreCase);
+
+        [XmlIgnore]
+        public List<ProductItem> CurrentProducts
+        {
+            get => IsLaptopMode ? LaptopProducts : Products;
+            set { if (IsLaptopMode) LaptopProducts = value ?? new List<ProductItem>(); else Products = value ?? new List<ProductItem>(); }
+        }
+
+        [XmlIgnore]
+        public List<RoomData> CurrentRooms
+        {
+            get => IsLaptopMode ? LaptopRooms : Rooms;
+            set { if (IsLaptopMode) LaptopRooms = value ?? new List<RoomData>(); else Rooms = value ?? new List<RoomData>(); }
+        }
+
+        [XmlIgnore]
+        public List<InventoryPage> CurrentPages
+        {
+            get => IsLaptopMode ? LaptopPages : Pages;
+            set { if (IsLaptopMode) LaptopPages = value ?? new List<InventoryPage>(); else Pages = value ?? new List<InventoryPage>(); }
+        }
+
+        [XmlIgnore]
+        public string CurrentActivePageId
+        {
+            get => IsLaptopMode ? LaptopActivePageId : ActivePageId;
+            set { if (IsLaptopMode) LaptopActivePageId = value ?? ""; else ActivePageId = value ?? ""; }
+        }
     }
 
     public class SmoothFlowPanel : FlowLayoutPanel
@@ -164,6 +205,8 @@ namespace EnvanterSayimApp
             string val = raw;
             if (val.Equals("Ana Envanter Odası", StringComparison.OrdinalIgnoreCase))
                 return "Main Inventory Room";
+            if (val.Equals("Laptop Envanter Odası", StringComparison.OrdinalIgnoreCase))
+                return "Laptop Inventory Room";
             if (val.Equals("Aktif", StringComparison.OrdinalIgnoreCase))
                 return "Active";
             if (val.Equals("Depoda", StringComparison.OrdinalIgnoreCase))
@@ -408,13 +451,15 @@ namespace EnvanterSayimApp
             "July", "August", "September", "October", "November", "December"
         };
 
-        public static string GetDefaultMonthlyPageName(DateTime dt, bool isEn)
+        public static string GetDefaultMonthlyPageName(DateTime dt, bool isEn, bool isLaptop = false)
         {
             int idx = Math.Max(0, Math.Min(11, dt.Month - 1));
+            if (isLaptop)
+                return isEn ? $"{EnMonths[idx]} {dt.Year} Laptop Inventory" : $"{TrMonths[idx]} {dt.Year} Laptop Envanteri";
             return isEn ? $"{EnMonths[idx]} {dt.Year} Inventory" : $"{TrMonths[idx]} {dt.Year} Envanteri";
         }
 
-        public static string GetPageDisplayName(InventoryPage page, bool isEn)
+        public static string GetPageDisplayName(InventoryPage page, bool isEn, bool isLaptop = false)
         {
             if (page == null) return "";
             if (!string.IsNullOrEmpty(page.MonthKey) && page.MonthKey.Length == 7 && page.MonthKey[4] == '-')
@@ -423,13 +468,27 @@ namespace EnvanterSayimApp
                     int.TryParse(page.MonthKey.Substring(5, 2), out int m) &&
                     m >= 1 && m <= 12)
                 {
-                    string autoTr = $"{TrMonths[m - 1]} {y} Envanteri";
-                    string autoEn = $"{EnMonths[m - 1]} {y} Inventory";
-                    if (string.IsNullOrWhiteSpace(page.Name) ||
-                        page.Name.Equals(autoTr, StringComparison.OrdinalIgnoreCase) ||
-                        page.Name.Equals(autoEn, StringComparison.OrdinalIgnoreCase))
+                    if (isLaptop)
                     {
-                        return isEn ? autoEn : autoTr;
+                        string autoLapTr = $"{TrMonths[m - 1]} {y} Laptop Envanteri";
+                        string autoLapEn = $"{EnMonths[m - 1]} {y} Laptop Inventory";
+                        if (string.IsNullOrWhiteSpace(page.Name) ||
+                            page.Name.Equals(autoLapTr, StringComparison.OrdinalIgnoreCase) ||
+                            page.Name.Equals(autoLapEn, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return isEn ? autoLapEn : autoLapTr;
+                        }
+                    }
+                    else
+                    {
+                        string autoTr = $"{TrMonths[m - 1]} {y} Envanteri";
+                        string autoEn = $"{EnMonths[m - 1]} {y} Inventory";
+                        if (string.IsNullOrWhiteSpace(page.Name) ||
+                            page.Name.Equals(autoTr, StringComparison.OrdinalIgnoreCase) ||
+                            page.Name.Equals(autoEn, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return isEn ? autoEn : autoTr;
+                        }
                     }
                 }
             }
@@ -480,19 +539,19 @@ namespace EnvanterSayimApp
             return list;
         }
 
-        public static void SyncProductNameSnapshots(InventoryStore store)
+        private static void SyncProductNameSnapshotsForSection(List<ProductItem> products, List<RoomData> rooms, List<InventoryPage> pages)
         {
-            if (store == null || store.Products == null) return;
+            if (products == null) return;
             var nameMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var p in store.Products)
+            foreach (var p in products)
             {
                 if (!string.IsNullOrEmpty(p.Id)) nameMap[p.Id] = p.Name ?? "";
             }
 
-            Action<List<RoomData>> fillRooms = rooms =>
+            Action<List<RoomData>> fillRooms = list =>
             {
-                if (rooms == null) return;
-                foreach (var r in rooms)
+                if (list == null) return;
+                foreach (var r in list)
                 {
                     if (r.Items == null) continue;
                     foreach (var it in r.Items)
@@ -503,12 +562,19 @@ namespace EnvanterSayimApp
                 }
             };
 
-            fillRooms(store.Rooms);
-            if (store.Pages != null)
+            fillRooms(rooms);
+            if (pages != null)
             {
-                foreach (var pg in store.Pages)
+                foreach (var pg in pages)
                     fillRooms(pg.Rooms);
             }
+        }
+
+        public static void SyncProductNameSnapshots(InventoryStore store)
+        {
+            if (store == null) return;
+            SyncProductNameSnapshotsForSection(store.Products, store.Rooms, store.Pages);
+            SyncProductNameSnapshotsForSection(store.LaptopProducts, store.LaptopRooms, store.LaptopPages);
         }
 
         public static void SyncActivePageRooms(InventoryStore store)
@@ -516,45 +582,264 @@ namespace EnvanterSayimApp
             if (store == null) return;
             if (store.Pages == null) store.Pages = new List<InventoryPage>();
             if (store.Rooms == null) store.Rooms = new List<RoomData>();
+            if (store.LaptopPages == null) store.LaptopPages = new List<InventoryPage>();
+            if (store.LaptopRooms == null) store.LaptopRooms = new List<RoomData>();
 
-            var active = store.Pages.FirstOrDefault(p => p.Id == store.ActivePageId);
-            if (active != null)
-            {
-                active.Rooms = store.Rooms;
-            }
+            var activeGen = store.Pages.FirstOrDefault(p => p.Id == store.ActivePageId);
+            if (activeGen != null) activeGen.Rooms = store.Rooms;
+
+            var activeLap = store.LaptopPages.FirstOrDefault(p => p.Id == store.LaptopActivePageId);
+            if (activeLap != null) activeLap.Rooms = store.LaptopRooms;
+
             SyncProductNameSnapshots(store);
         }
 
-        public static InventoryPage EnsureCurrentMonthPage(InventoryStore store, DateTime? nowOverride = null, bool activateCurrentMonth = true)
+        private static List<RoomData> ExtractLaptopRoomsInPlace(List<RoomData> generalRooms, HashSet<string> laptopIds)
         {
-            if (store == null) return null;
-            if (store.Pages == null) store.Pages = new List<InventoryPage>();
+            var lapRooms = new List<RoomData>();
+            if (generalRooms == null) return lapRooms;
+
+            foreach (var room in generalRooms)
+            {
+                if (room.Items == null) room.Items = new List<RoomProductEntry>();
+                var lapEntries = room.Items.Where(it =>
+                    (!string.IsNullOrEmpty(it.ProductId) && laptopIds.Contains(it.ProductId)) ||
+                    IsLaptopProduct(it.ProductName) ||
+                    (it.Serials != null && it.Serials.Count > 0)
+                ).ToList();
+
+                if (lapEntries.Count > 0 || string.Equals(room.Name, "inventory", StringComparison.OrdinalIgnoreCase))
+                {
+                    var clonedLap = new RoomData
+                    {
+                        Id = "lr_" + (room.Id ?? Guid.NewGuid().ToString("N").Substring(0, 8)),
+                        Name = room.Name,
+                        Note = string.Equals(room.Note, "Ana Envanter Odası", StringComparison.OrdinalIgnoreCase)
+                            ? "Laptop Envanter Odası"
+                            : room.Note,
+                        Items = new List<RoomProductEntry>()
+                    };
+                    foreach (var it in lapEntries)
+                    {
+                        var clonedEntry = new RoomProductEntry
+                        {
+                            ProductId = it.ProductId,
+                            ProductName = it.ProductName ?? "",
+                            Quantity = it.Quantity,
+                            Serials = new List<SerialRecord>()
+                        };
+                        if (it.Serials != null)
+                        {
+                            foreach (var sr in it.Serials)
+                            {
+                                clonedEntry.Serials.Add(new SerialRecord
+                                {
+                                    Id = sr.Id,
+                                    SerialNo = sr.SerialNo,
+                                    Status = sr.Status
+                                });
+                            }
+                        }
+                        clonedLap.Items.Add(clonedEntry);
+                    }
+                    lapRooms.Add(clonedLap);
+                }
+
+                // Genel envanter odasından laptop kayıtlarını tamamen kaldır
+                if (lapEntries.Count > 0)
+                {
+                    var removeSet = new HashSet<RoomProductEntry>(lapEntries);
+                    room.Items.RemoveAll(it => removeSet.Contains(it));
+                }
+            }
+
+            return lapRooms;
+        }
+
+        private static string ConvertPageNameToLaptopName(InventoryPage pg)
+        {
+            if (pg == null) return "";
+            if (!string.IsNullOrEmpty(pg.MonthKey) && pg.MonthKey.Length == 7 && pg.MonthKey[4] == '-')
+            {
+                if (int.TryParse(pg.MonthKey.Substring(0, 4), out int y) &&
+                    int.TryParse(pg.MonthKey.Substring(5, 2), out int m) &&
+                    m >= 1 && m <= 12)
+                {
+                    string autoTr = $"{TrMonths[m - 1]} {y} Envanteri";
+                    string autoEn = $"{EnMonths[m - 1]} {y} Inventory";
+                    if (string.IsNullOrWhiteSpace(pg.Name) ||
+                        pg.Name.Equals(autoTr, StringComparison.OrdinalIgnoreCase) ||
+                        pg.Name.Equals(autoEn, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return $"{TrMonths[m - 1]} {y} Laptop Envanteri";
+                    }
+                }
+            }
+            string raw = (pg.Name ?? "").Trim();
+            if (string.IsNullOrEmpty(raw)) return "Laptop Envanteri";
+            if (raw.IndexOf("laptop", StringComparison.OrdinalIgnoreCase) >= 0) return raw;
+            return raw + " (Laptop)";
+        }
+
+        public static bool MigrateSeparateLaptopInventory(InventoryStore store)
+        {
+            if (store == null) return false;
+            if (store.Products == null) store.Products = new List<ProductItem>();
             if (store.Rooms == null) store.Rooms = new List<RoomData>();
+            if (store.Pages == null) store.Pages = new List<InventoryPage>();
+            if (store.LaptopProducts == null) store.LaptopProducts = new List<ProductItem>();
+            if (store.LaptopRooms == null) store.LaptopRooms = new List<RoomData>();
+            if (store.LaptopPages == null) store.LaptopPages = new List<InventoryPage>();
+            if (string.IsNullOrWhiteSpace(store.ActiveInventoryType)) store.ActiveInventoryType = "general";
 
-            DateTime now = nowOverride ?? DateTime.Now;
+            bool changed = false;
+
+            if (!store.LaptopSeparated)
+            {
+                changed = true;
+                var laptopIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var p in store.Products)
+                {
+                    if (!string.IsNullOrEmpty(p.Id) && IsLaptopProduct(p.Name))
+                        laptopIds.Add(p.Id);
+                }
+
+                Action<List<RoomData>> scanSerialIds = list =>
+                {
+                    if (list == null) return;
+                    foreach (var r in list)
+                    {
+                        if (r.Items == null) continue;
+                        foreach (var it in r.Items)
+                        {
+                            if (!string.IsNullOrEmpty(it.ProductId) &&
+                                ((it.Serials != null && it.Serials.Count > 0) || IsLaptopProduct(it.ProductName)))
+                            {
+                                laptopIds.Add(it.ProductId);
+                            }
+                        }
+                    }
+                };
+                scanSerialIds(store.Rooms);
+                foreach (var pg in store.Pages) scanSerialIds(pg.Rooms);
+
+                // Laptop ürünlerini Genel katalogdan Laptop kataloğuna taşı
+                var toMoveProducts = store.Products.Where(p => !string.IsNullOrEmpty(p.Id) && laptopIds.Contains(p.Id)).ToList();
+                foreach (var lp in toMoveProducts)
+                {
+                    if (!store.LaptopProducts.Any(x => x.Id == lp.Id))
+                        store.LaptopProducts.Add(lp);
+                }
+                store.Products.RemoveAll(p => !string.IsNullOrEmpty(p.Id) && laptopIds.Contains(p.Id));
+
+                // Sayfalar varsa her sayfanın laptop kopyasını oluştur ve genel sayfalardan laptopları çıkar
+                if (store.Pages.Count > 0)
+                {
+                    var processedRoomLists = new HashSet<List<RoomData>>();
+                    foreach (var pg in store.Pages)
+                    {
+                        if (pg.Rooms == null) pg.Rooms = new List<RoomData>();
+                        processedRoomLists.Add(pg.Rooms);
+                        var lapRooms = ExtractLaptopRoomsInPlace(pg.Rooms, laptopIds);
+                        if (lapRooms.Count == 0)
+                        {
+                            lapRooms.Add(new RoomData
+                            {
+                                Id = "lr_inventory",
+                                Name = "inventory",
+                                Note = "Laptop Envanter Odası"
+                            });
+                        }
+
+                        var lapPage = new InventoryPage
+                        {
+                            Id = "lp_" + pg.Id,
+                            Name = ConvertPageNameToLaptopName(pg),
+                            MonthKey = pg.MonthKey ?? "",
+                            CreatedAt = pg.CreatedAt ?? DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"),
+                            Rooms = lapRooms
+                        };
+                        store.LaptopPages.Add(lapPage);
+                    }
+
+                    if (!processedRoomLists.Contains(store.Rooms))
+                    {
+                        ExtractLaptopRoomsInPlace(store.Rooms, laptopIds);
+                    }
+
+                    var matchedActiveLap = store.LaptopPages.FirstOrDefault(p => p.Id == "lp_" + store.ActivePageId)
+                        ?? store.LaptopPages.LastOrDefault();
+                    if (matchedActiveLap != null)
+                    {
+                        store.LaptopActivePageId = matchedActiveLap.Id;
+                        store.LaptopRooms = matchedActiveLap.Rooms;
+                    }
+                }
+                else
+                {
+                    // Henüz aylık sayfa yoksa (ilk kurulum / eski format)
+                    var lapRooms = ExtractLaptopRoomsInPlace(store.Rooms, laptopIds);
+                    if (lapRooms.Count == 0)
+                    {
+                        lapRooms.Add(new RoomData
+                        {
+                            Id = "lr_inventory",
+                            Name = "inventory",
+                            Note = "Laptop Envanter Odası"
+                        });
+                    }
+                    store.LaptopRooms = lapRooms;
+                }
+
+                store.LaptopSeparated = true;
+            }
+
+            if (store.LaptopRooms.Count == 0 && store.LaptopPages.Count == 0)
+            {
+                store.LaptopRooms.Add(new RoomData
+                {
+                    Id = "lr_inventory",
+                    Name = "inventory",
+                    Note = "Laptop Envanter Odası"
+                });
+                changed = true;
+            }
+
+            SyncProductNameSnapshots(store);
+            return changed;
+        }
+
+        private static InventoryPage EnsureCurrentMonthPageForSection(
+            List<InventoryPage> pages,
+            ref List<RoomData> rooms,
+            ref string activePageId,
+            bool isLaptop,
+            DateTime now,
+            bool activateCurrentMonth)
+        {
+            if (rooms == null) rooms = new List<RoomData>();
             string monthKey = now.ToString("yyyy-MM");
-            string defaultName = GetDefaultMonthlyPageName(now, false); // Türkçe temel ad saklanır, EN modda otomatik çevrilir
+            string defaultName = GetDefaultMonthlyPageName(now, false, isLaptop);
+            string idPrefix = isLaptop ? "lp_page_" : "page_";
 
-            // 1. Eski kayıttan geçiş (henüz Pages yoksa mevcut Rooms'u bu ayın sayfasına taşı)
-            if (store.Pages.Count == 0)
+            if (pages.Count == 0)
             {
                 var migrated = new InventoryPage
                 {
-                    Id = "page_" + monthKey.Replace("-", "_"),
+                    Id = idPrefix + monthKey.Replace("-", "_"),
                     Name = defaultName,
                     MonthKey = monthKey,
                     CreatedAt = now.ToString("yyyy-MM-ddTHH:mm:ss"),
-                    Rooms = CloneRooms(store.Rooms, false)
+                    Rooms = CloneRooms(rooms, false)
                 };
-                store.Pages.Add(migrated);
-                store.ActivePageId = migrated.Id;
-                store.Rooms = migrated.Rooms;
-                SyncProductNameSnapshots(store);
+                pages.Add(migrated);
+                activePageId = migrated.Id;
+                rooms = migrated.Rooms;
                 return migrated;
             }
 
-            // 2. Sistem ayına ait sayfa var mı kontrol et; yoksa önceki ayları silmeden otomatik oluştur
-            var currentMonthPage = store.Pages.FirstOrDefault(p =>
+            var currentMonthPage = pages.FirstOrDefault(p =>
                 string.Equals(p.MonthKey, monthKey, StringComparison.OrdinalIgnoreCase));
 
             if (currentMonthPage == null)
@@ -564,49 +849,74 @@ namespace EnvanterSayimApp
                     pg.Rooms.Any(r => r.Items != null && r.Items.Any(it => it.Quantity > 0));
 
                 var sourcePage =
-                    store.Pages.LastOrDefault(p => !string.IsNullOrEmpty(p.MonthKey) && hasNonZero(p)) ??
-                    store.Pages.LastOrDefault(p => hasNonZero(p)) ??
-                    store.Pages.LastOrDefault();
+                    pages.LastOrDefault(p => !string.IsNullOrEmpty(p.MonthKey) && hasNonZero(p)) ??
+                    pages.LastOrDefault(p => hasNonZero(p)) ??
+                    pages.LastOrDefault();
 
                 currentMonthPage = new InventoryPage
                 {
-                    Id = "page_" + monthKey.Replace("-", "_"),
+                    Id = idPrefix + monthKey.Replace("-", "_"),
                     Name = defaultName,
                     MonthKey = monthKey,
                     CreatedAt = now.ToString("yyyy-MM-ddTHH:mm:ss"),
-                    Rooms = CloneRooms(sourcePage != null ? sourcePage.Rooms : store.Rooms, false)
+                    Rooms = CloneRooms(sourcePage != null ? sourcePage.Rooms : rooms, false)
                 };
-                store.Pages.Add(currentMonthPage);
+                pages.Add(currentMonthPage);
             }
 
-            // 3. Açılışta içinde bulunulan ayın sayfasını otomatik aktif yap
+            string existingActiveId = activePageId;
             InventoryPage target = activateCurrentMonth
                 ? currentMonthPage
-                : (store.Pages.FirstOrDefault(p => p.Id == store.ActivePageId) ?? currentMonthPage);
+                : (pages.FirstOrDefault(p => p.Id == existingActiveId) ?? currentMonthPage);
 
             if (target.Rooms == null) target.Rooms = new List<RoomData>();
-            store.ActivePageId = target.Id;
-            store.Rooms = target.Rooms;
-            SyncProductNameSnapshots(store);
+            activePageId = target.Id;
+            rooms = target.Rooms;
             return target;
+        }
+
+        public static InventoryPage EnsureCurrentMonthPage(InventoryStore store, DateTime? nowOverride = null, bool activateCurrentMonth = true)
+        {
+            if (store == null) return null;
+            if (store.Pages == null) store.Pages = new List<InventoryPage>();
+            if (store.Rooms == null) store.Rooms = new List<RoomData>();
+            if (store.LaptopPages == null) store.LaptopPages = new List<InventoryPage>();
+            if (store.LaptopRooms == null) store.LaptopRooms = new List<RoomData>();
+
+            DateTime now = nowOverride ?? DateTime.Now;
+
+            var genRooms = store.Rooms;
+            var genActiveId = store.ActivePageId;
+            var genPage = EnsureCurrentMonthPageForSection(store.Pages, ref genRooms, ref genActiveId, false, now, activateCurrentMonth);
+            store.Rooms = genRooms;
+            store.ActivePageId = genActiveId;
+
+            var lapRooms = store.LaptopRooms;
+            var lapActiveId = store.LaptopActivePageId;
+            var lapPage = EnsureCurrentMonthPageForSection(store.LaptopPages, ref lapRooms, ref lapActiveId, true, now, activateCurrentMonth);
+            store.LaptopRooms = lapRooms;
+            store.LaptopActivePageId = lapActiveId;
+
+            SyncProductNameSnapshots(store);
+            return store.IsLaptopMode ? lapPage : genPage;
         }
 
         public static InventoryPage SwitchActivePage(InventoryStore store, string pageId)
         {
-            if (store == null || store.Pages == null) return null;
+            if (store == null || store.CurrentPages == null) return null;
             SyncActivePageRooms(store);
-            var target = store.Pages.FirstOrDefault(p => p.Id == pageId);
+            var target = store.CurrentPages.FirstOrDefault(p => p.Id == pageId);
             if (target == null) return null;
             if (target.Rooms == null) target.Rooms = new List<RoomData>();
-            store.ActivePageId = target.Id;
-            store.Rooms = target.Rooms;
+            store.CurrentActivePageId = target.Id;
+            store.CurrentRooms = target.Rooms;
             return target;
         }
 
         public static InventoryPage CreateManualPage(InventoryStore store, string pageName, string copyMode)
         {
             SyncActivePageRooms(store);
-            var sourceRooms = store.Rooms;
+            var sourceRooms = store.CurrentRooms;
             List<RoomData> newRooms;
             if (copyMode == "copy_with_qty")
                 newRooms = CloneRooms(sourceRooms, false);
@@ -617,15 +927,15 @@ namespace EnvanterSayimApp
 
             var page = new InventoryPage
             {
-                Id = "page_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                Id = (store.IsLaptopMode ? "lp_page_" : "page_") + Guid.NewGuid().ToString("N").Substring(0, 10),
                 Name = (pageName ?? "").Trim(),
                 MonthKey = "",
                 CreatedAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"),
                 Rooms = newRooms
             };
-            store.Pages.Add(page);
-            store.ActivePageId = page.Id;
-            store.Rooms = page.Rooms;
+            store.CurrentPages.Add(page);
+            store.CurrentActivePageId = page.Id;
+            store.CurrentRooms = page.Rooms;
             SyncProductNameSnapshots(store);
             return page;
         }
@@ -653,9 +963,9 @@ namespace EnvanterSayimApp
         {
             var map = new Dictionary<string, ComparisonRow>(StringComparer.OrdinalIgnoreCase);
             var productLookup = new Dictionary<string, ProductItem>(StringComparer.OrdinalIgnoreCase);
-            if (store.Products != null)
+            if (store.CurrentProducts != null)
             {
-                foreach (var p in store.Products)
+                foreach (var p in store.CurrentProducts)
                 {
                     if (!string.IsNullOrEmpty(p.Id)) productLookup[p.Id] = p;
                 }
@@ -769,12 +1079,14 @@ namespace EnvanterSayimApp
                     using (StreamReader sr = new StreamReader(DataFilePath, Encoding.UTF8))
                     {
                         var loaded = (InventoryStore)serializer.Deserialize(sr);
-                        if (loaded != null && (loaded.Rooms.Count > 0 || loaded.Products.Count > 0 || (loaded.Pages != null && loaded.Pages.Count > 0)))
+                        if (loaded != null && (loaded.Rooms.Count > 0 || loaded.Products.Count > 0 || (loaded.Pages != null && loaded.Pages.Count > 0) || (loaded.LaptopProducts != null && loaded.LaptopProducts.Count > 0) || (loaded.LaptopPages != null && loaded.LaptopPages.Count > 0)))
                         {
                             if (string.IsNullOrEmpty(loaded.Language)) loaded.Language = "tr";
-                            int beforeCount = loaded.Pages != null ? loaded.Pages.Count : 0;
+                            bool migrated = MigrateSeparateLaptopInventory(loaded);
+                            int beforeGen = loaded.Pages != null ? loaded.Pages.Count : 0;
+                            int beforeLap = loaded.LaptopPages != null ? loaded.LaptopPages.Count : 0;
                             EnsureCurrentMonthPage(loaded, null, true);
-                            if (loaded.Pages.Count != beforeCount)
+                            if (migrated || loaded.Pages.Count != beforeGen || loaded.LaptopPages.Count != beforeLap)
                                 SaveStore(loaded);
                             return loaded;
                         }
@@ -798,8 +1110,11 @@ namespace EnvanterSayimApp
         private InventoryStore store;
         private string activeTab = "rooms";
         private string currentRoomId = null;
+        private string generalRoomId = null;
+        private string laptopRoomId = null;
 
         private bool IsEN => store.Language == "en";
+        private bool IsLaptopMode => store != null && store.IsLaptopMode;
         private string T(string tr, string en) => IsEN ? en : tr;
         private string L(string raw) => AppHelper.LocalizeText(raw, IsEN);
 
@@ -827,13 +1142,18 @@ namespace EnvanterSayimApp
         private Label lblTopLeftSettings; // KUTUCUKSIZ SADECE YAZI AYARLAR TUŞU
         private Label lblLogoDivider;
         private Label lblLogo;
+        private Button btnModeGeneral;
+        private Button btnModeLaptop;
+        private Button btnImportExcel;
+        private Button btnExportCsv;
+
+        // Navigation Tabs Bar
+        private Panel navBar;
         private Button btnTabRooms;
         private Button btnTabCatalog;
         private Button btnTabSummary;
         private Button btnTabCompare;
-        private Button btnLaptopExcel;
-        private Button btnImportExcel;
-        private Button btnExportCsv;
+        private Label lblInventoryBadge;
 
         // Monthly Pages Bar
         private Panel pageBar;
@@ -897,8 +1217,9 @@ namespace EnvanterSayimApp
             this.DoubleBuffered = true;
 
             store = AppHelper.LoadStore();
-            if (store.Rooms.Count > 0)
-                currentRoomId = store.Rooms[0].Id;
+            generalRoomId = store.Rooms.FirstOrDefault()?.Id;
+            laptopRoomId = store.LaptopRooms.FirstOrDefault()?.Id;
+            currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
 
             BuildUI();
             ApplyThemeAndLanguage();
@@ -913,12 +1234,12 @@ namespace EnvanterSayimApp
 
         private void BuildUI()
         {
-            // 1. TOP HEADER BAR
+            // 1. TOP HEADER BAR (Ayarlar | Başlık | [ Genel Envanter ] [ Laptop Envanteri ] --- [ Excel Yükle ] [ Excel İndir ])
             topBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 64,
-                Padding = new Padding(14, 10, 16, 10)
+                Height = 60,
+                Padding = new Padding(14, 8, 16, 8)
             };
             topBar.Paint += (s, e) =>
             {
@@ -930,7 +1251,7 @@ namespace EnvanterSayimApp
             lblTopLeftSettings = new Label
             {
                 Text = "Ayarlar",
-                Location = new Point(18, 20),
+                Location = new Point(16, 18),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 Cursor = Cursors.Hand
@@ -944,7 +1265,7 @@ namespace EnvanterSayimApp
             lblLogoDivider = new Label
             {
                 Text = "|",
-                Location = new Point(88, 19),
+                Location = new Point(88, 17),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 11f, FontStyle.Regular),
                 ForeColor = Color.Gray
@@ -955,49 +1276,57 @@ namespace EnvanterSayimApp
             lblLogo = new Label
             {
                 Text = "Envanter Sayım",
-                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(108, 19)
+                Location = new Point(108, 17)
             };
             topBar.Controls.Add(lblLogo);
 
-            // Center Tabs (positions calculated dynamically in LayoutTopBar so they never overlap under any DPI/language)
-            btnTabRooms = CreateTabButton("", 280, 102);
-            btnTabRooms.Click += (s, e) => SwitchTab("rooms");
+            // 2 AYRI ENVANTER GEÇİŞ BUTONLARI (GENEL ENVANTER vs LAPTOP ENVANTERİ)
+            btnModeGeneral = new Button
+            {
+                Text = "",
+                Size = new Size(156, 38),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnModeGeneral.FlatAppearance.BorderSize = 1;
+            btnModeGeneral.Click += (s, e) => SwitchInventoryMode("general");
 
-            btnTabCatalog = CreateTabButton("", 388, 114);
-            btnTabCatalog.Click += (s, e) => SwitchTab("catalog");
+            btnModeLaptop = new Button
+            {
+                Text = "",
+                Size = new Size(162, 38),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnModeLaptop.FlatAppearance.BorderSize = 1;
+            btnModeLaptop.Click += (s, e) => SwitchInventoryMode("laptop");
 
-            btnTabSummary = CreateTabButton("", 508, 102);
-            btnTabSummary.Click += (s, e) => SwitchTab("summary");
-
-            btnTabCompare = CreateTabButton("", 616, 146);
-            btnTabCompare.Click += (s, e) => SwitchTab("compare");
-
-            topBar.Controls.Add(btnTabRooms);
-            topBar.Controls.Add(btnTabCatalog);
-            topBar.Controls.Add(btnTabSummary);
-            topBar.Controls.Add(btnTabCompare);
+            topBar.Controls.Add(btnModeGeneral);
+            topBar.Controls.Add(btnModeLaptop);
             topBar.Resize += (s, e) => LayoutTopBar();
 
-            // Right Actions: Laptop Excel + General Excel Import & Export
+            // Right Actions: Context-Aware Excel Import & Export
             FlowLayoutPanel rightActions = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right,
                 AutoSize = true,
                 FlowDirection = FlowDirection.RightToLeft,
                 WrapContents = false,
-                Padding = new Padding(0, 4, 0, 0)
+                Padding = new Padding(0, 3, 0, 0)
             };
 
             btnExportCsv = new Button
             {
                 Text = "",
-                Size = new Size(102, 38),
+                Size = new Size(138, 38),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(6, 0, 0, 0)
+                Margin = new Padding(8, 0, 0, 0)
             };
             btnExportCsv.FlatAppearance.BorderSize = 0;
             btnExportCsv.Click += (s, e) => ExportToExcel();
@@ -1005,31 +1334,64 @@ namespace EnvanterSayimApp
             btnImportExcel = new Button
             {
                 Text = "",
-                Size = new Size(102, 38),
+                Size = new Size(138, 38),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 Margin = new Padding(6, 0, 0, 0)
             };
             btnImportExcel.FlatAppearance.BorderSize = 1;
             btnImportExcel.Click += (s, e) => ImportFromExcel();
 
-            btnLaptopExcel = new Button
-            {
-                Text = "",
-                Size = new Size(112, 38),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Margin = new Padding(6, 0, 0, 0)
-            };
-            btnLaptopExcel.FlatAppearance.BorderSize = 0;
-            btnLaptopExcel.Click += (s, e) => OpenLaptopExcelDialog();
-
             rightActions.Controls.Add(btnExportCsv);
             rightActions.Controls.Add(btnImportExcel);
-            rightActions.Controls.Add(btnLaptopExcel);
             topBar.Controls.Add(rightActions);
+
+            // 1A. NAVIGATION TABS BAR (Odalar | Ürün/Laptop Havuzu | Özet | Ayları Karşılaştır + Durum Rozeti)
+            navBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 46,
+                Padding = new Padding(14, 4, 16, 4)
+            };
+            navBar.Paint += (s, e) =>
+            {
+                using (Pen p = new Pen(ColBorder, 1))
+                    e.Graphics.DrawLine(p, 0, navBar.Height - 1, navBar.Width, navBar.Height - 1);
+            };
+
+            btnTabRooms = CreateTabButton("", 16, 108);
+            btnTabRooms.Height = 34;
+            btnTabRooms.Click += (s, e) => SwitchTab("rooms");
+
+            btnTabCatalog = CreateTabButton("", 130, 128);
+            btnTabCatalog.Height = 34;
+            btnTabCatalog.Click += (s, e) => SwitchTab("catalog");
+
+            btnTabSummary = CreateTabButton("", 264, 118);
+            btnTabSummary.Height = 34;
+            btnTabSummary.Click += (s, e) => SwitchTab("summary");
+
+            btnTabCompare = CreateTabButton("", 388, 152);
+            btnTabCompare.Height = 34;
+            btnTabCompare.Click += (s, e) => SwitchTab("compare");
+
+            lblInventoryBadge = new Label
+            {
+                Text = "",
+                Dock = DockStyle.Right,
+                AutoSize = false,
+                Width = 430,
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold)
+            };
+
+            navBar.Controls.Add(btnTabRooms);
+            navBar.Controls.Add(btnTabCatalog);
+            navBar.Controls.Add(btnTabSummary);
+            navBar.Controls.Add(btnTabCompare);
+            navBar.Controls.Add(lblInventoryBadge);
+            navBar.Resize += (s, e) => LayoutTopBar();
 
             // 1B. MONTHLY INVENTORY PAGES BAR (OTOMATİK AYLIK SAYFALAR + YENİ SAYFA EKLE)
             pageBar = new Panel
@@ -1229,7 +1591,7 @@ namespace EnvanterSayimApp
             btnEditRoom.FlatAppearance.BorderSize = 0;
             btnEditRoom.Click += (s, e) =>
             {
-                var room = store.Rooms.FirstOrDefault(r => r.Id == currentRoomId);
+                var room = store.CurrentRooms.FirstOrDefault(r => r.Id == currentRoomId);
                 if (room != null) OpenRoomDialog(room);
             };
 
@@ -1324,6 +1686,7 @@ namespace EnvanterSayimApp
             this.Controls.Add(mainArea);
             this.Controls.Add(sidebarPanel);
             this.Controls.Add(pageBar);
+            this.Controls.Add(navBar);
             this.Controls.Add(topBar);
 
             LayoutContentHeader();
@@ -1382,8 +1745,8 @@ namespace EnvanterSayimApp
             cmbComparePage1.SelectedIndexChanged += (s, e) =>
             {
                 if (suppressCompareEvents) return;
-                if (cmbComparePage1.SelectedIndex >= 0 && cmbComparePage1.SelectedIndex < store.Pages.Count)
-                    selectedComparePage1Id = store.Pages[cmbComparePage1.SelectedIndex].Id;
+                if (cmbComparePage1.SelectedIndex >= 0 && cmbComparePage1.SelectedIndex < store.CurrentPages.Count)
+                    selectedComparePage1Id = store.CurrentPages[cmbComparePage1.SelectedIndex].Id;
                 RenderComparisonTable();
             };
 
@@ -1417,8 +1780,8 @@ namespace EnvanterSayimApp
             cmbComparePage2.SelectedIndexChanged += (s, e) =>
             {
                 if (suppressCompareEvents) return;
-                if (cmbComparePage2.SelectedIndex >= 0 && cmbComparePage2.SelectedIndex < store.Pages.Count)
-                    selectedComparePage2Id = store.Pages[cmbComparePage2.SelectedIndex].Id;
+                if (cmbComparePage2.SelectedIndex >= 0 && cmbComparePage2.SelectedIndex < store.CurrentPages.Count)
+                    selectedComparePage2Id = store.CurrentPages[cmbComparePage2.SelectedIndex].Id;
                 RenderComparisonTable();
             };
 
@@ -1716,10 +2079,12 @@ namespace EnvanterSayimApp
                     dlg.Controls.Add(btnTheme);
                 }
 
-                // 4. Bottom Data Controls
+                // 4. Bottom Data Controls (Sadece aktif envanteri geri yükler / sıfırlar)
                 Button btnRestoreInventory = new Button
                 {
-                    Text = T("Inventory Odasını Geri Yükle", "Restore Default Inventory"),
+                    Text = IsLaptopMode
+                        ? T("Varsayılan Laptopları Yükle", "Restore Default Laptops")
+                        : T("Inventory Odasını Geri Yükle", "Restore Default Inventory"),
                     Location = new Point(20, 398),
                     Size = new Size(215, 36),
                     FlatStyle = FlatStyle.Flat,
@@ -1733,11 +2098,18 @@ namespace EnvanterSayimApp
                 {
                     var seed = SeedData.CreateInitialStore(store.DarkMode);
                     AppHelper.ClearImageCache();
-                    // Ürün kataloğunu ve mevcut aktif sayfanın odalarını varsayılan envantere döndür (diğer ayların sayfaları korunur)
-                    store.Products = seed.Products;
-                    store.Rooms = AppHelper.CloneRooms(seed.Rooms, false);
+                    if (IsLaptopMode)
+                    {
+                        store.LaptopProducts = seed.LaptopProducts;
+                        store.LaptopRooms = AppHelper.CloneRooms(seed.LaptopRooms, false);
+                    }
+                    else
+                    {
+                        store.Products = seed.Products;
+                        store.Rooms = AppHelper.CloneRooms(seed.Rooms, false);
+                    }
                     AppHelper.SyncActivePageRooms(store);
-                    currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+                    currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
                     AppHelper.SaveStore(store);
                     RefreshAll();
                     dlg.Close();
@@ -1745,7 +2117,9 @@ namespace EnvanterSayimApp
 
                 Button btnResetAll = new Button
                 {
-                    Text = T("Tüm Verileri Sıfırla", "Reset All Data"),
+                    Text = IsLaptopMode
+                        ? T("Laptop Envanterini Sıfırla", "Reset Laptop Inventory")
+                        : T("Genel Envanteri Sıfırla", "Reset General Inventory"),
                     Location = new Point(245, 398),
                     Size = new Size(175, 36),
                     FlatStyle = FlatStyle.Flat,
@@ -1769,10 +2143,13 @@ namespace EnvanterSayimApp
 
         private void ApplyThemeAndLanguage()
         {
-            this.Text = T("Envanter & Oda Sayım Uygulaması", "Inventory & Room Counting Application");
+            this.Text = IsLaptopMode
+                ? T("Laptop Envanteri — Oda & Seri No Yönetimi", "Laptop Inventory — Room & Serial Management")
+                : T("Envanter & Oda Sayım Uygulaması", "Inventory & Room Counting Application");
             this.BackColor = ColBg;
 
             topBar.BackColor = ColCard;
+            navBar.BackColor = ColCard;
 
             // KUTUCUKSUZ SADECE YAZI AYARLAR TUŞU
             lblTopLeftSettings.Text = T("Ayarlar", "Settings");
@@ -1782,27 +2159,29 @@ namespace EnvanterSayimApp
             lblLogo.Text = T("Envanter Sayım", "Inventory Count");
             lblLogo.ForeColor = ColTextDark;
 
+            // 2 Ayrı Envanter Geçiş Butonları
+            btnModeGeneral.Text = T("Genel Envanter", "General Inventory");
+            btnModeLaptop.Text = T("Laptop Envanteri", "Laptop Inventory");
+            UpdateInventoryModeStyles();
+
             btnTabRooms.Text = T("Odalar", "Rooms");
-            btnTabCatalog.Text = T("Ürün Havuzu", "Product Pool");
-            btnTabSummary.Text = T("Genel Özet", "Summary");
+            btnTabCatalog.Text = IsLaptopMode ? T("Laptop Havuzu", "Laptop Pool") : T("Ürün Havuzu", "Product Pool");
+            btnTabSummary.Text = IsLaptopMode ? T("Laptop Özeti", "Laptop Summary") : T("Genel Özet", "Summary");
             btnTabCompare.Text = T("Ayları Karşılaştır", "Compare Months");
+            lblInventoryBadge.ForeColor = ColSecondary;
 
-            btnLaptopExcel.Text = T("Laptop Excel", "Laptop Excel");
-            btnLaptopExcel.BackColor = ColPrimary;
-            btnLaptopExcel.ForeColor = ColPrimaryFore;
-
-            btnExportCsv.Text = T("Excel İndir", "Export Excel");
+            btnExportCsv.Text = IsLaptopMode ? T("Laptop Excel İndir", "Export Laptop Excel") : T("Excel İndir", "Export Excel");
             btnExportCsv.BackColor = ColSecondary;
             btnExportCsv.ForeColor = ColSecondaryFore;
 
-            btnImportExcel.Text = T("Excel Yükle", "Import Excel");
+            btnImportExcel.Text = IsLaptopMode ? T("Laptop Excel Yükle", "Import Laptop Excel") : T("Excel Yükle", "Import Excel");
             btnImportExcel.BackColor = ColSurfaceAlt;
             btnImportExcel.ForeColor = ColTextDark;
             btnImportExcel.FlatAppearance.BorderColor = ColBorder;
 
             // Monthly Page Bar
             pageBar.BackColor = ColBg;
-            lblPagesPrefix.Text = T("AYLIK SAYFALAR:", "MONTHLY PAGES:");
+            lblPagesPrefix.Text = IsLaptopMode ? T("LAPTOP SAYFALARI:", "LAPTOP PAGES:") : T("AYLIK SAYFALAR:", "MONTHLY PAGES:");
             lblPagesPrefix.ForeColor = ColTextMuted;
             pagesFlowPanel.BackColor = ColBg;
             pageRightControls.BackColor = ColBg;
@@ -1823,7 +2202,9 @@ namespace EnvanterSayimApp
             // Comparison Panel Theme & Texts
             comparePanel.BackColor = ColBg;
             compareTopBar.BackColor = ColCard;
-            lblCompareTitle.Text = T("Item Bazlı Aylık Envanter Karşılaştırması", "Item-Based Monthly Inventory Comparison");
+            lblCompareTitle.Text = IsLaptopMode
+                ? T("Laptop Envanteri — Aylık Karşılaştırma", "Laptop Inventory — Monthly Comparison")
+                : T("Genel Envanter — Aylık Karşılaştırma", "General Inventory — Monthly Comparison");
             lblCompareTitle.ForeColor = ColTextDark;
 
             btnExportCompare.Text = T("Karşılaştırmayı Excel İndir", "Export Comparison Excel");
@@ -1904,7 +2285,9 @@ namespace EnvanterSayimApp
             btnPrimaryAction.BackColor = ColPrimary;
             btnPrimaryAction.ForeColor = ColPrimaryFore;
 
-            lblProdSearch.Text = T("Ürün / Seri No Ara:", "Search Item / SN:");
+            lblProdSearch.Text = IsLaptopMode
+                ? T("Laptop / Seri No Ara:", "Search Laptop / SN:")
+                : T("Ürün Ara:", "Search Item:");
             lblProdSearch.ForeColor = ColTextMuted;
             txtProductSearch.BackColor = ColInputBg;
             txtProductSearch.ForeColor = ColTextDark;
@@ -1917,10 +2300,69 @@ namespace EnvanterSayimApp
             LayoutTopBar();
 
             topBar.Invalidate();
+            navBar.Invalidate();
             pageBar.Invalidate();
             sidebarPanel.Invalidate();
             contentHeaderPanel.Invalidate();
             compareTopBar.Invalidate();
+        }
+
+        private void UpdateInventoryModeStyles()
+        {
+            if (btnModeGeneral == null || btnModeLaptop == null) return;
+            bool lap = IsLaptopMode;
+            btnModeGeneral.BackColor = !lap ? ColPrimary : ColSurfaceAlt;
+            btnModeGeneral.ForeColor = !lap ? ColPrimaryFore : ColTextMuted;
+            btnModeGeneral.FlatAppearance.BorderColor = !lap ? ColPrimary : ColBorder;
+
+            btnModeLaptop.BackColor = lap ? ColPrimary : ColSurfaceAlt;
+            btnModeLaptop.ForeColor = lap ? ColPrimaryFore : ColTextMuted;
+            btnModeLaptop.FlatAppearance.BorderColor = lap ? ColPrimary : ColBorder;
+        }
+
+        private void UpdateInventoryBadge()
+        {
+            if (lblInventoryBadge == null || store == null) return;
+            var prods = store.CurrentProducts;
+            var rooms = store.CurrentRooms;
+            int totalQty = rooms.Sum(r => r.Items.Where(i => prods.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity));
+            if (IsLaptopMode)
+            {
+                int totalSerials = rooms.Sum(r => r.Items.Where(i => prods.Any(p => p.Id == i.ProductId)).Sum(i => i.Serials != null ? i.Serials.Count : 0));
+                lblInventoryBadge.Text = IsEN
+                    ? $"LAPTOP INVENTORY  •  {prods.Count} Models  •  {totalQty} Qty  •  {totalSerials} Serials"
+                    : $"LAPTOP ENVANTERİ  •  {prods.Count} Model  •  {totalQty} Adet  •  {totalSerials} Seri No";
+            }
+            else
+            {
+                lblInventoryBadge.Text = IsEN
+                    ? $"GENERAL INVENTORY  •  {prods.Count} Products  •  {totalQty} Qty"
+                    : $"GENEL ENVANTER  •  {prods.Count} Ürün  •  {totalQty} Adet";
+            }
+        }
+
+        private void SwitchInventoryMode(string mode)
+        {
+            string normalized = string.Equals(mode, "laptop", StringComparison.OrdinalIgnoreCase) ? "laptop" : "general";
+            if (string.Equals(store.ActiveInventoryType, normalized, StringComparison.OrdinalIgnoreCase)) return;
+
+            AppHelper.SyncActivePageRooms(store);
+            if (IsLaptopMode) laptopRoomId = currentRoomId;
+            else generalRoomId = currentRoomId;
+
+            store.ActiveInventoryType = normalized;
+            currentRoomId = IsLaptopMode ? laptopRoomId : generalRoomId;
+            if (string.IsNullOrEmpty(currentRoomId) || !store.CurrentRooms.Any(r => r.Id == currentRoomId))
+                currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
+
+            selectedComparePage1Id = null;
+            selectedComparePage2Id = null;
+            txtProductSearch.Text = "";
+            txtRoomSearch.Text = "";
+
+            AppHelper.SaveStore(store);
+            ApplyThemeAndLanguage();
+            RefreshAll();
         }
 
         private void LayoutTopBar()
@@ -1930,12 +2372,20 @@ namespace EnvanterSayimApp
             lblLogoDivider.Location = new Point(lblTopLeftSettings.Right + 10, (topBar.Height - lblLogoDivider.Height) / 2);
             lblLogo.Location = new Point(lblLogoDivider.Right + 10, (topBar.Height - lblLogo.Height) / 2);
 
-            int x = lblLogo.Right + 22;
-            int y = (topBar.Height - btnTabRooms.Height) / 2;
-            btnTabRooms.Location = new Point(x, y); x += btnTabRooms.Width + 6;
-            btnTabCatalog.Location = new Point(x, y); x += btnTabCatalog.Width + 6;
-            btnTabSummary.Location = new Point(x, y); x += btnTabSummary.Width + 6;
-            btnTabCompare.Location = new Point(x, y);
+            int swX = lblLogo.Right + 24;
+            int swY = (topBar.Height - btnModeGeneral.Height) / 2;
+            btnModeGeneral.Location = new Point(swX, swY);
+            btnModeLaptop.Location = new Point(btnModeGeneral.Right + 8, swY);
+
+            if (navBar != null && btnTabRooms != null)
+            {
+                int x = 16;
+                int y = (navBar.Height - btnTabRooms.Height) / 2;
+                btnTabRooms.Location = new Point(x, y); x += btnTabRooms.Width + 6;
+                btnTabCatalog.Location = new Point(x, y); x += btnTabCatalog.Width + 6;
+                btnTabSummary.Location = new Point(x, y); x += btnTabSummary.Width + 6;
+                btnTabCompare.Location = new Point(x, y);
+            }
         }
 
         private void LayoutContentHeader()
@@ -2012,6 +2462,8 @@ namespace EnvanterSayimApp
         public void RefreshAll()
         {
             AppHelper.EnsureCurrentMonthPage(store, null, false);
+            UpdateInventoryModeStyles();
+            UpdateInventoryBadge();
             UpdateTabButtonStyles();
             UpdateViewToggleStyle();
             RenderPageBar();
@@ -2030,8 +2482,11 @@ namespace EnvanterSayimApp
 
             if (activeTab == "rooms")
             {
-                if (currentRoomId == null || !store.Rooms.Any(r => r.Id == currentRoomId))
-                    currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+                if (currentRoomId == null || !store.CurrentRooms.Any(r => r.Id == currentRoomId))
+                    currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
+
+                if (IsLaptopMode) laptopRoomId = currentRoomId;
+                else generalRoomId = currentRoomId;
 
                 RenderRoomsSidebar();
             }
@@ -2048,10 +2503,10 @@ namespace EnvanterSayimApp
             foreach (Control c in pagesFlowPanel.Controls) c.Dispose();
             pagesFlowPanel.Controls.Clear();
 
-            foreach (var page in store.Pages)
+            foreach (var page in store.CurrentPages)
             {
-                bool isActive = (page.Id == store.ActivePageId);
-                string dispName = AppHelper.GetPageDisplayName(page, IsEN);
+                bool isActive = (page.Id == store.CurrentActivePageId);
+                string dispName = AppHelper.GetPageDisplayName(page, IsEN, IsLaptopMode);
 
                 Button pill = new Button
                 {
@@ -2075,15 +2530,15 @@ namespace EnvanterSayimApp
                 pagesFlowPanel.Controls.Add(pill);
             }
 
-            btnDeletePage.Enabled = store.Pages.Count > 1;
+            btnDeletePage.Enabled = store.CurrentPages.Count > 1;
             pagesFlowPanel.ResumeLayout();
         }
 
         private void SwitchToPage(string pageId)
         {
-            if (store.ActivePageId == pageId) return;
+            if (store.CurrentActivePageId == pageId) return;
             AppHelper.SwitchActivePage(store, pageId);
-            currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+            currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
             AppHelper.SaveStore(store);
             RefreshAll();
         }
@@ -2105,7 +2560,9 @@ namespace EnvanterSayimApp
 
                 Label lblName = new Label
                 {
-                    Text = T("Sayfa Adı (Örn: Aralık 2026 Envanteri, Yıl Sonu Sayımı) *", "Page Name (e.g. December 2026 Inventory, Year-End Count) *"),
+                    Text = IsLaptopMode
+                        ? T("Sayfa Adı (Örn: Aralık 2026 Laptop Envanteri, Yıl Sonu) *", "Page Name (e.g. December 2026 Laptop Inventory) *")
+                        : T("Sayfa Adı (Örn: Aralık 2026 Envanteri, Yıl Sonu Sayımı) *", "Page Name (e.g. December 2026 Inventory, Year-End Count) *"),
                     Location = new Point(20, 18),
                     Size = new Size(405, 22),
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold),
@@ -2177,7 +2634,7 @@ namespace EnvanterSayimApp
                     }
                     string mode = rbCopyQty.Checked ? "copy_with_qty" : (rbCopyZero.Checked ? "copy_zero_qty" : "empty");
                     AppHelper.CreateManualPage(store, name, mode);
-                    currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+                    currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
                     AppHelper.SaveStore(store);
                     RefreshAll();
                     dlg.DialogResult = DialogResult.OK;
@@ -2205,7 +2662,7 @@ namespace EnvanterSayimApp
 
         private void OpenRenamePageDialog()
         {
-            var active = store.Pages.FirstOrDefault(p => p.Id == store.ActivePageId);
+            var active = store.CurrentPages.FirstOrDefault(p => p.Id == store.CurrentActivePageId);
             if (active == null) return;
 
             using (Form dlg = new Form())
@@ -2224,7 +2681,7 @@ namespace EnvanterSayimApp
                 Label lbl = new Label { Text = T("Yeni Sayfa Adı:", "New Page Name:"), Location = new Point(20, 18), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = ColTextDark };
                 TextBox txt = new TextBox
                 {
-                    Text = AppHelper.GetPageDisplayName(active, IsEN),
+                    Text = AppHelper.GetPageDisplayName(active, IsEN, IsLaptopMode),
                     Location = new Point(20, 44),
                     Size = new Size(364, 30),
                     BackColor = ColInputBg,
@@ -2263,11 +2720,11 @@ namespace EnvanterSayimApp
 
         private void DeleteActivePage()
         {
-            if (store.Pages.Count <= 1) return;
-            var active = store.Pages.FirstOrDefault(p => p.Id == store.ActivePageId);
+            if (store.CurrentPages.Count <= 1) return;
+            var active = store.CurrentPages.FirstOrDefault(p => p.Id == store.CurrentActivePageId);
             if (active == null) return;
 
-            string name = AppHelper.GetPageDisplayName(active, IsEN);
+            string name = AppHelper.GetPageDisplayName(active, IsEN, IsLaptopMode);
             var confirm = MessageBox.Show(
                 T($"\"{name}\" sayfasını silmek istediğinize emin misiniz? (Diğer aylara ait sayfalar ve ürün kataloğu korunur)",
                   $"Delete page \"{name}\"? (Other monthly pages and product catalog are preserved)"),
@@ -2277,11 +2734,11 @@ namespace EnvanterSayimApp
 
             if (confirm == DialogResult.Yes)
             {
-                store.Pages.Remove(active);
-                var next = store.Pages.Last();
-                store.ActivePageId = next.Id;
-                store.Rooms = next.Rooms;
-                currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+                store.CurrentPages.Remove(active);
+                var next = store.CurrentPages.Last();
+                store.CurrentActivePageId = next.Id;
+                store.CurrentRooms = next.Rooms;
+                currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
                 AppHelper.SaveStore(store);
                 RefreshAll();
             }
@@ -2295,28 +2752,29 @@ namespace EnvanterSayimApp
             AppHelper.SyncActivePageRooms(store);
             suppressCompareEvents = true;
 
+            var pages = store.CurrentPages;
             cmbComparePage1.Items.Clear();
             cmbComparePage2.Items.Clear();
-            foreach (var p in store.Pages)
+            foreach (var p in pages)
             {
-                string lbl = AppHelper.GetPageDisplayName(p, IsEN);
+                string lbl = AppHelper.GetPageDisplayName(p, IsEN, IsLaptopMode);
                 cmbComparePage1.Items.Add(lbl);
                 cmbComparePage2.Items.Add(lbl);
             }
 
-            if (store.Pages.Count > 0)
+            if (pages.Count > 0)
             {
-                if (string.IsNullOrEmpty(selectedComparePage2Id) || !store.Pages.Any(p => p.Id == selectedComparePage2Id))
-                    selectedComparePage2Id = store.ActivePageId;
+                if (string.IsNullOrEmpty(selectedComparePage2Id) || !pages.Any(p => p.Id == selectedComparePage2Id))
+                    selectedComparePage2Id = store.CurrentActivePageId;
 
-                if (string.IsNullOrEmpty(selectedComparePage1Id) || !store.Pages.Any(p => p.Id == selectedComparePage1Id))
+                if (string.IsNullOrEmpty(selectedComparePage1Id) || !pages.Any(p => p.Id == selectedComparePage1Id))
                 {
-                    var other = store.Pages.LastOrDefault(p => p.Id != selectedComparePage2Id);
-                    selectedComparePage1Id = other != null ? other.Id : store.Pages[0].Id;
+                    var other = pages.LastOrDefault(p => p.Id != selectedComparePage2Id);
+                    selectedComparePage1Id = other != null ? other.Id : pages[0].Id;
                 }
 
-                int idx1 = store.Pages.FindIndex(p => p.Id == selectedComparePage1Id);
-                int idx2 = store.Pages.FindIndex(p => p.Id == selectedComparePage2Id);
+                int idx1 = pages.FindIndex(p => p.Id == selectedComparePage1Id);
+                int idx2 = pages.FindIndex(p => p.Id == selectedComparePage2Id);
                 cmbComparePage1.SelectedIndex = Math.Max(0, idx1);
                 cmbComparePage2.SelectedIndex = Math.Max(0, idx2);
             }
@@ -2333,7 +2791,7 @@ namespace EnvanterSayimApp
             });
             cmbCompareStatus.SelectedIndex = (prevStatusIdx >= 0 && prevStatusIdx < 5) ? prevStatusIdx : 0;
 
-            lblCompareNotice.Visible = store.Pages.Count < 2;
+            lblCompareNotice.Visible = pages.Count < 2;
             lblCompareNotice.Text = T(
                 "Bilgi: Şu an 1 envanter sayfası bulunuyor. İki farklı ayı karşılaştırmak için yukarıdaki '+ Yeni Sayfa Ekle' butonuyla yeni bir sayfa oluşturabilirsiniz.",
                 "Tip: You currently have 1 inventory page. Click '+ Add New Page' above to create another month/page for comparison.");
@@ -2344,15 +2802,16 @@ namespace EnvanterSayimApp
 
         private void RenderComparisonTable()
         {
-            if (store.Pages.Count == 0) return;
+            var pages = store.CurrentPages;
+            if (pages.Count == 0) return;
 
-            var page1 = store.Pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? store.Pages[0];
-            var page2 = store.Pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? store.Pages[store.Pages.Count - 1];
+            var page1 = pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? pages[0];
+            var page2 = pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? pages[pages.Count - 1];
 
-            string p1Name = AppHelper.GetPageDisplayName(page1, IsEN);
-            string p2Name = AppHelper.GetPageDisplayName(page2, IsEN);
+            string p1Name = AppHelper.GetPageDisplayName(page1, IsEN, IsLaptopMode);
+            string p2Name = AppHelper.GetPageDisplayName(page2, IsEN, IsLaptopMode);
 
-            dgvCompare.Columns["ColProduct"].HeaderText = T("Ürün Adı", "Product Name");
+            dgvCompare.Columns["ColProduct"].HeaderText = IsLaptopMode ? T("Laptop Modeli", "Laptop Model") : T("Ürün Adı", "Product Name");
             dgvCompare.Columns["ColQty1"].HeaderText = IsEN ? $"{p1Name} Qty" : $"{p1Name} Miktarı";
             dgvCompare.Columns["ColQty2"].HeaderText = IsEN ? $"{p2Name} Qty" : $"{p2Name} Miktarı";
             dgvCompare.Columns["ColDiff"].HeaderText = T("Fark (+/-)", "Diff (+/-)");
@@ -2487,17 +2946,18 @@ namespace EnvanterSayimApp
 
         private void ExportComparisonToExcel()
         {
-            if (store.Pages.Count == 0) return;
-            var page1 = store.Pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? store.Pages[0];
-            var page2 = store.Pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? store.Pages[store.Pages.Count - 1];
-            string p1Name = AppHelper.GetPageDisplayName(page1, IsEN);
-            string p2Name = AppHelper.GetPageDisplayName(page2, IsEN);
+            var pages = store.CurrentPages;
+            if (pages.Count == 0) return;
+            var page1 = pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? pages[0];
+            var page2 = pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? pages[pages.Count - 1];
+            string p1Name = AppHelper.GetPageDisplayName(page1, IsEN, IsLaptopMode);
+            string p2Name = AppHelper.GetPageDisplayName(page2, IsEN, IsLaptopMode);
 
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
                 sfd.Title = T("Karşılaştırma Raporunu Excel Kaydet", "Save Comparison Report to Excel");
                 sfd.Filter = "Excel Workbook (*.xlsx)|*.xlsx";
-                sfd.FileName = $"Karsilastirma_{DateTime.Now:yyyy-MM-dd}.xlsx";
+                sfd.FileName = (IsLaptopMode ? "Laptop_Karsilastirma_" : "Karsilastirma_") + $"{DateTime.Now:yyyy-MM-dd}.xlsx";
 
                 if (sfd.ShowDialog(this) == DialogResult.OK)
                 {
@@ -2526,7 +2986,7 @@ namespace EnvanterSayimApp
             roomsListPanel.Controls.Clear();
 
             string q = (txtRoomSearch.Text ?? "").Trim().ToLowerInvariant();
-            var filtered = store.Rooms.Where(r =>
+            var filtered = store.CurrentRooms.Where(r =>
                 r.Name.ToLowerInvariant().Contains(q) ||
                 (!string.IsNullOrEmpty(r.Note) && L(r.Note).ToLowerInvariant().Contains(q))
             ).ToList();
@@ -2534,8 +2994,11 @@ namespace EnvanterSayimApp
             foreach (var room in filtered)
             {
                 bool isSelected = (room.Id == currentRoomId);
-                int validVariety = room.Items.Count(i => store.Products.Any(p => p.Id == i.ProductId));
-                int totalQty = room.Items.Where(i => store.Products.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity);
+                int validVariety = room.Items.Count(i => store.CurrentProducts.Any(p => p.Id == i.ProductId));
+                int totalQty = room.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity);
+                int totalSerials = IsLaptopMode
+                    ? room.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Serials != null ? i.Serials.Count : 0)
+                    : 0;
 
                 Panel card = new Panel
                 {
@@ -2576,9 +3039,9 @@ namespace EnvanterSayimApp
 
                 Label lblCounts = new Label
                 {
-                    Text = IsEN
-                        ? $"{validVariety} Items  •  Total {totalQty}"
-                        : $"{validVariety} Çeşit Ürün  •  Toplam {totalQty} Adet",
+                    Text = IsLaptopMode
+                        ? (IsEN ? $"{validVariety} Models  •  {totalQty} Qty  •  {totalSerials} SN" : $"{validVariety} Model  •  {totalQty} Adet  •  {totalSerials} Seri")
+                        : (IsEN ? $"{validVariety} Items  •  Total {totalQty}" : $"{validVariety} Çeşit Ürün  •  Toplam {totalQty} Adet"),
                     Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                     ForeColor = ColSecondary,
                     Location = new Point(10, 47),
@@ -2625,7 +3088,7 @@ namespace EnvanterSayimApp
 
             if (activeTab == "rooms")
             {
-                var room = store.Rooms.FirstOrDefault(r => r.Id == currentRoomId);
+                var room = store.CurrentRooms.FirstOrDefault(r => r.Id == currentRoomId);
                 if (room == null)
                 {
                     lblContentTitle.Text = T("Henüz Oda Seçilmedi", "No Room Selected");
@@ -2640,20 +3103,20 @@ namespace EnvanterSayimApp
                 btnEditRoom.Visible = true;
                 btnDeleteRoom.Visible = true;
                 btnPrimaryAction.Visible = true;
-                btnPrimaryAction.Text = T("+ Odaya Ürün Ekle", "+ Add Item to Room");
+                btnPrimaryAction.Text = IsLaptopMode ? T("+ Odaya Laptop Ekle", "+ Add Laptop to Room") : T("+ Odaya Ürün Ekle", "+ Add Item to Room");
 
                 UpdateCurrentRoomHeaderStats(room);
 
                 var roomProducts = room.Items
                     .Select(entry => new
                     {
-                        Product = store.Products.FirstOrDefault(p => p.Id == entry.ProductId),
+                        Product = store.CurrentProducts.FirstOrDefault(p => p.Id == entry.ProductId),
                         Entry = entry
                     })
                     .Where(x => x.Product != null && (
                         x.Product.Name.ToLowerInvariant().Contains(query) ||
                         L(x.Product.Name).ToLowerInvariant().Contains(query) ||
-                        (x.Entry.Serials != null && x.Entry.Serials.Any(sr =>
+                        (IsLaptopMode && x.Entry.Serials != null && x.Entry.Serials.Any(sr =>
                             (sr.SerialNo ?? "").ToLowerInvariant().Contains(query) ||
                             L(sr.Status ?? "").ToLowerInvariant().Contains(query)))
                     ))
@@ -2662,8 +3125,10 @@ namespace EnvanterSayimApp
                 if (roomProducts.Count == 0)
                 {
                     mainCardsPanel.Controls.Add(CreateEmptyStatePanel(
-                        T("Bu Odada Ürün Bulunamadı", "No Items Found in This Room"),
-                        T("Sağ üstteki '+ Odaya Ürün Ekle' butonuna tıklayarak ürün ekleyebilirsiniz.", "Click '+ Add Item to Room' at the top right to add products.")
+                        IsLaptopMode ? T("Bu Odada Laptop Bulunamadı", "No Laptops Found in This Room") : T("Bu Odada Ürün Bulunamadı", "No Items Found in This Room"),
+                        IsLaptopMode
+                            ? T("Sağ üstteki '+ Odaya Laptop Ekle' butonuna tıklayarak laptop ekleyebilirsiniz.", "Click '+ Add Laptop to Room' at the top right to add laptops.")
+                            : T("Sağ üstteki '+ Odaya Ürün Ekle' butonuna tıklayarak ürün ekleyebilirsiniz.", "Click '+ Add Item to Room' at the top right to add products.")
                     ));
                 }
                 else
@@ -2683,15 +3148,22 @@ namespace EnvanterSayimApp
                 btnEditRoom.Visible = false;
                 btnDeleteRoom.Visible = false;
                 btnPrimaryAction.Visible = true;
-                btnPrimaryAction.Text = T("+ Havuza Ürün Ekle", "+ New Catalog Item");
+                btnPrimaryAction.Text = IsLaptopMode ? T("+ Yeni Laptop Modeli", "+ New Laptop Model") : T("+ Havuza Ürün Ekle", "+ New Catalog Item");
 
-                lblContentTitle.Text = T("Genel Ürün Havuzu (Katalog)", "Global Product Pool (Catalog)");
-                lblContentStats.Text = IsEN
-                    ? $"Total {store.Products.Count} Registered Products"
-                    : $"Toplam {store.Products.Count} Kayıtlı Ürün Çeşidi";
+                lblContentTitle.Text = IsLaptopMode
+                    ? T("Laptop Envanteri — Model Havuzu", "Laptop Inventory — Model Pool")
+                    : T("Genel Ürün Havuzu (Katalog)", "Global Product Pool (Catalog)");
+                lblContentStats.Text = IsLaptopMode
+                    ? (IsEN ? $"Total {store.CurrentProducts.Count} Registered Laptop Models" : $"Toplam {store.CurrentProducts.Count} Kayıtlı Laptop Modeli")
+                    : (IsEN ? $"Total {store.CurrentProducts.Count} Registered Products" : $"Toplam {store.CurrentProducts.Count} Kayıtlı Ürün Çeşidi");
 
-                var products = store.Products
-                    .Where(p => p.Name.ToLowerInvariant().Contains(query) || L(p.Name).ToLowerInvariant().Contains(query))
+                var products = store.CurrentProducts
+                    .Where(p =>
+                        p.Name.ToLowerInvariant().Contains(query) ||
+                        L(p.Name).ToLowerInvariant().Contains(query) ||
+                        (IsLaptopMode && store.CurrentRooms.Any(r => r.GetSerials(p.Id).Any(sr =>
+                            (sr.SerialNo ?? "").ToLowerInvariant().Contains(query) ||
+                            L(sr.Status ?? "").ToLowerInvariant().Contains(query)))))
                     .ToList();
 
                 int listWidth = Math.Max(520, mainCardsPanel.ClientSize.Width - 28);
@@ -2709,14 +3181,30 @@ namespace EnvanterSayimApp
                 btnDeleteRoom.Visible = false;
                 btnPrimaryAction.Visible = false;
 
-                int totalSayim = store.Rooms.Sum(r => r.Items.Where(i => store.Products.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity));
-                lblContentTitle.Text = T("Genel Özet & Oda Dağılım Raporu", "Global Summary & Room Breakdown");
-                lblContentStats.Text = IsEN
-                    ? $"{store.Rooms.Count} Rooms  •  {store.Products.Count} Products  •  Grand Total: {totalSayim}"
-                    : $"{store.Rooms.Count} Oda  •  {store.Products.Count} Ürün Çeşidi  •  Genel Toplam: {totalSayim} Adet";
+                int totalSayim = store.CurrentRooms.Sum(r => r.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity));
+                if (IsLaptopMode)
+                {
+                    int totalSerials = store.CurrentRooms.Sum(r => r.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Serials != null ? i.Serials.Count : 0));
+                    lblContentTitle.Text = T("Laptop Envanteri — Özet & Seri No Dağılımı", "Laptop Inventory — Summary & Serial Breakdown");
+                    lblContentStats.Text = IsEN
+                        ? $"{store.CurrentRooms.Count} Rooms  •  {store.CurrentProducts.Count} Laptop Models  •  Total: {totalSayim}  •  Registered Serials: {totalSerials}"
+                        : $"{store.CurrentRooms.Count} Oda  •  {store.CurrentProducts.Count} Laptop Modeli  •  Toplam: {totalSayim} Adet  •  Kayıtlı Seri No: {totalSerials}";
+                }
+                else
+                {
+                    lblContentTitle.Text = T("Genel Özet & Oda Dağılım Raporu", "Global Summary & Room Breakdown");
+                    lblContentStats.Text = IsEN
+                        ? $"{store.CurrentRooms.Count} Rooms  •  {store.CurrentProducts.Count} Products  •  Grand Total: {totalSayim}"
+                        : $"{store.CurrentRooms.Count} Oda  •  {store.CurrentProducts.Count} Ürün Çeşidi  •  Genel Toplam: {totalSayim} Adet";
+                }
 
-                var products = store.Products
-                    .Where(p => p.Name.ToLowerInvariant().Contains(query) || L(p.Name).ToLowerInvariant().Contains(query))
+                var products = store.CurrentProducts
+                    .Where(p =>
+                        p.Name.ToLowerInvariant().Contains(query) ||
+                        L(p.Name).ToLowerInvariant().Contains(query) ||
+                        (IsLaptopMode && store.CurrentRooms.Any(r => r.GetSerials(p.Id).Any(sr =>
+                            (sr.SerialNo ?? "").ToLowerInvariant().Contains(query) ||
+                            L(sr.Status ?? "").ToLowerInvariant().Contains(query)))))
                     .ToList();
 
                 int listWidth = Math.Max(520, mainCardsPanel.ClientSize.Width - 28);
@@ -2737,11 +3225,22 @@ namespace EnvanterSayimApp
             if (room == null) return;
             string noteDisplay = L(room.Note);
             lblContentTitle.Text = room.Name + (string.IsNullOrEmpty(noteDisplay) ? "" : $" ({noteDisplay})");
-            int variety = room.Items.Count(i => store.Products.Any(p => p.Id == i.ProductId));
-            int total = room.Items.Where(i => store.Products.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity);
-            lblContentStats.Text = IsEN
-                ? $"{variety} Product Types  •  Total {total} Counted"
-                : $"{variety} Çeşit Ürün  •  Toplam {total} Adet Sayıldı";
+            int variety = room.Items.Count(i => store.CurrentProducts.Any(p => p.Id == i.ProductId));
+            int total = room.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity);
+            if (IsLaptopMode)
+            {
+                int totalSerials = room.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Serials != null ? i.Serials.Count : 0);
+                lblContentStats.Text = IsEN
+                    ? $"{variety} Laptop Models  •  Total {total} Counted  •  {totalSerials} Serials"
+                    : $"{variety} Laptop Modeli  •  Toplam {total} Adet  •  {totalSerials} Kayıtlı Seri No";
+            }
+            else
+            {
+                lblContentStats.Text = IsEN
+                    ? $"{variety} Product Types  •  Total {total} Counted"
+                    : $"{variety} Çeşit Ürün  •  Toplam {total} Adet Sayıldı";
+            }
+            UpdateInventoryBadge();
         }
 
         private void AdjustListCardWidths()
@@ -2764,7 +3263,7 @@ namespace EnvanterSayimApp
         {
             var serials = room.GetSerials(product.Id);
             int serialCount = serials.Count;
-            bool isLaptop = AppHelper.IsLaptopProduct(product.Name) || serialCount > 0;
+            bool isLaptop = IsLaptopMode;
 
             Panel card = new Panel
             {
@@ -2885,7 +3384,7 @@ namespace EnvanterSayimApp
         {
             var serials = room.GetSerials(product.Id);
             int serialCount = serials.Count;
-            bool isLaptop = AppHelper.IsLaptopProduct(product.Name) || serialCount > 0;
+            bool isLaptop = IsLaptopMode;
 
             Panel card = new Panel
             {
@@ -3132,15 +3631,15 @@ namespace EnvanterSayimApp
         // =====================================================================
         private Control CreateCatalogSummaryCardList(ProductItem prod, int width, bool isCatalogMode)
         {
-            int totalCount = store.Rooms.Sum(r => r.GetQuantity(prod.Id));
-            var roomsBreakdown = store.Rooms
+            int totalCount = store.CurrentRooms.Sum(r => r.GetQuantity(prod.Id));
+            var roomsBreakdown = store.CurrentRooms
                 .Where(r => r.GetQuantity(prod.Id) > 0)
                 .Select(r => $"{r.Name}: {r.GetQuantity(prod.Id)}")
                 .ToList();
 
-            bool isLaptop = AppHelper.IsLaptopProduct(prod.Name);
+            bool isLaptop = IsLaptopMode;
             var serialsInRooms = isLaptop
-                ? store.Rooms
+                ? store.CurrentRooms
                     .Where(r => r.GetSerials(prod.Id).Count > 0)
                     .Select(r => $"{r.Name} ({string.Join(", ", r.GetSerials(prod.Id).Select(sr => sr.SerialNo + ":" + L(sr.Status)))})")
                     .ToList()
@@ -3287,7 +3786,8 @@ namespace EnvanterSayimApp
             PictureBox pic = CreateProductPictureBox(prod, new Size(198, 145), new Point(10, 10));
             card.Controls.Add(pic);
 
-            int totalCount = store.Rooms.Sum(r => r.GetQuantity(prod.Id));
+            int totalCount = store.CurrentRooms.Sum(r => r.GetQuantity(prod.Id));
+            int totalSerials = IsLaptopMode ? store.CurrentRooms.Sum(r => r.GetSerials(prod.Id).Count) : 0;
 
             Label lblName = new Label
             {
@@ -3301,7 +3801,9 @@ namespace EnvanterSayimApp
 
             Label lblTotal = new Label
             {
-                Text = IsEN ? $"Grand Total: {totalCount}" : $"Genel Toplam: {totalCount} Adet",
+                Text = IsLaptopMode
+                    ? (IsEN ? $"Total: {totalCount}  •  {totalSerials} SN" : $"Toplam: {totalCount} Adet  •  {totalSerials} Seri")
+                    : (IsEN ? $"Grand Total: {totalCount}" : $"Genel Toplam: {totalCount} Adet"),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = ColSecondary,
                 Location = new Point(10, 202),
@@ -3346,7 +3848,7 @@ namespace EnvanterSayimApp
             }
             else
             {
-                var roomsBreakdown = store.Rooms
+                var roomsBreakdown = store.CurrentRooms
                     .Where(r => r.GetQuantity(prod.Id) > 0)
                     .Select(r => $"{r.Name}: {r.GetQuantity(prod.Id)}")
                     .ToList();
@@ -3421,7 +3923,7 @@ namespace EnvanterSayimApp
         {
             if (activeTab == "rooms")
             {
-                var room = store.Rooms.FirstOrDefault(r => r.Id == currentRoomId);
+                var room = store.CurrentRooms.FirstOrDefault(r => r.Id == currentRoomId);
                 if (room == null) return;
 
                 using (var dlg = new AddProductToRoomDialog(store, room))
@@ -3485,11 +3987,11 @@ namespace EnvanterSayimApp
                     {
                         var newRoom = new RoomData
                         {
-                            Id = "r_" + DateTime.Now.Ticks,
+                            Id = (IsLaptopMode ? "lr_" : "r_") + DateTime.Now.Ticks,
                             Name = name,
                             Note = txtNote.Text.Trim()
                         };
-                        store.Rooms.Add(newRoom);
+                        store.CurrentRooms.Add(newRoom);
                         currentRoomId = newRoom.Id;
                     }
 
@@ -3506,7 +4008,7 @@ namespace EnvanterSayimApp
 
         private void DeleteCurrentRoom()
         {
-            var room = store.Rooms.FirstOrDefault(r => r.Id == currentRoomId);
+            var room = store.CurrentRooms.FirstOrDefault(r => r.Id == currentRoomId);
             if (room == null) return;
 
             var res = MessageBox.Show(
@@ -3517,8 +4019,8 @@ namespace EnvanterSayimApp
 
             if (res == DialogResult.Yes)
             {
-                store.Rooms.Remove(room);
-                currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+                store.CurrentRooms.Remove(room);
+                currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
                 AppHelper.SaveStore(store);
                 RefreshAll();
             }
@@ -3550,8 +4052,8 @@ namespace EnvanterSayimApp
 
             if (res == DialogResult.Yes)
             {
-                store.Products.RemoveAll(p => p.Id == product.Id);
-                foreach (var r in store.Rooms)
+                store.CurrentProducts.RemoveAll(p => p.Id == product.Id);
+                foreach (var r in store.CurrentRooms)
                     r.RemoveProduct(product.Id);
 
                 AppHelper.ClearImageCache(product.Id);
@@ -3564,7 +4066,9 @@ namespace EnvanterSayimApp
         {
             using (Form dlg = new Form())
             {
-                dlg.Text = existingProduct == null ? T("Havuza Yeni Ürün Tanımla", "Add New Product") : T("Ürün Adı ve Fotoğrafını Düzenle", "Edit Product Name & Photo");
+                dlg.Text = existingProduct == null
+                    ? (IsLaptopMode ? T("Laptop Havuzuna Yeni Model Ekle", "Add New Laptop Model") : T("Havuza Yeni Ürün Tanımla", "Add New Product"))
+                    : (IsLaptopMode ? T("Laptop Modeli ve Fotoğrafını Düzenle", "Edit Laptop Model & Photo") : T("Ürün Adı ve Fotoğrafını Düzenle", "Edit Product Name & Photo"));
                 dlg.Size = new Size(460, 360);
                 dlg.StartPosition = FormStartPosition.CenterParent;
                 dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -3679,12 +4183,34 @@ namespace EnvanterSayimApp
                     }
                     else
                     {
-                        store.Products.Insert(0, new ProductItem
+                        bool addToLaptop = IsLaptopMode;
+                        if (!IsLaptopMode && AppHelper.IsLaptopProduct(name))
                         {
-                            Id = "p_" + DateTime.Now.Ticks,
+                            var ask = MessageBox.Show(
+                                T("Laptoplar ayrı 'Laptop Envanteri' bölümünde yönetilir.\n\n• EVET = Bu ürünü Laptop Envanteri'ne ekle ve oraya geç\n• HAYIR = Yine de Genel Envanter'e ekle\n• İPTAL = Vazgeç",
+                                  "Laptops are managed in the separate 'Laptop Inventory' section.\n\n• YES = Add to Laptop Inventory and switch there\n• NO = Add to General Inventory anyway\n• CANCEL = Abort"),
+                                T("Laptop Envanteri", "Laptop Inventory"),
+                                MessageBoxButtons.YesNoCancel,
+                                MessageBoxIcon.Question);
+                            if (ask == DialogResult.Cancel) return;
+                            addToLaptop = (ask == DialogResult.Yes);
+                        }
+
+                        var targetList = addToLaptop ? store.LaptopProducts : store.Products;
+                        targetList.Insert(0, new ProductItem
+                        {
+                            Id = (addToLaptop ? "lp_" : "p_") + DateTime.Now.Ticks,
                             Name = name,
                             PhotoBase64 = tempPhotoBase64
                         });
+
+                        if (addToLaptop && !IsLaptopMode)
+                        {
+                            AppHelper.SaveStore(store);
+                            dlg.DialogResult = DialogResult.OK;
+                            SwitchInventoryMode("laptop");
+                            return;
+                        }
                     }
 
                     AppHelper.SaveStore(store);
@@ -3725,9 +4251,15 @@ namespace EnvanterSayimApp
 
         private void ExportToExcel()
         {
+            if (IsLaptopMode)
+            {
+                ExportLaptopsToExcel();
+                return;
+            }
+
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
-                sfd.Title = T("Excel Dosyasını Kaydet (.xlsx)", "Save Excel Workbook (.xlsx)");
+                sfd.Title = T("Genel Envanter Excel Dosyasını Kaydet (.xlsx)", "Save General Inventory Excel (.xlsx)");
                 sfd.Filter = "Excel Workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv";
                 sfd.FileName = $"Envanter_{DateTime.Now:yyyy-MM-dd}.xlsx";
 
@@ -3770,8 +4302,8 @@ namespace EnvanterSayimApp
                         }
 
                         MessageBox.Show(
-                            T("Excel dosyası başarıyla kaydedildi!\n\n• 1. Sekme (Envanter): Oda x Ürün matris tablosu\n• 2. Sekme (Laptop_Seri_Nolar): PC/Laptop seri no & durum giriş tablosu\n\nBu dosyayı Excel'de düzenleyip 'Excel Yükle' ile geri içeri aktarabilirsiniz.",
-                              "Excel workbook saved successfully!\n\n• Sheet 1 (Inventory): Room x Product matrix table\n• Sheet 2 (Laptop_Serials): PC/Laptop serial no & status table\n\nYou can edit it in Excel and import it right back using 'Import Excel'."),
+                            T("Genel Envanter Excel dosyası başarıyla kaydedildi!\n\nBu dosyayı Excel'de düzenleyip 'Excel Yükle' ile geri içeri aktarabilirsiniz.",
+                              "General Inventory Excel workbook saved successfully!\n\nYou can edit it in Excel and import it right back using 'Import Excel'."),
                             T("Excel Kaydedildi", "Excel Saved"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -3786,16 +4318,22 @@ namespace EnvanterSayimApp
 
         private void ImportFromExcel()
         {
+            if (IsLaptopMode)
+            {
+                ImportLaptopsFromExcel();
+                return;
+            }
+
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = T("Excel Dosyasından Veri Yükle (.xlsx / .xls / .csv)", "Import Data from Excel (.xlsx / .xls / .csv)");
+                ofd.Title = T("Genel Envanter Excel Yükle (.xlsx / .xls / .csv)", "Import General Inventory Excel (.xlsx / .xls / .csv)");
                 ofd.Filter = "Excel & CSV (*.xlsx;*.xlsm;*.xls;*.csv)|*.xlsx;*.xlsm;*.xls;*.csv|Excel Workbook (*.xlsx;*.xlsm;*.xls)|*.xlsx;*.xlsm;*.xls|CSV (*.csv)|*.csv";
 
                 if (ofd.ShowDialog(this) == DialogResult.OK)
                 {
                     var modeChoice = MessageBox.Show(
-                        T("Excel verileri nasıl yüklensin?\n\n• EVET = Mevcut odaların üzerine ekle / güncelle (Birleştir)\n• HAYIR = Mevcut odaları temizle, sadece bu Excel'deki odaları yükle (Ürün fotoğrafları korunur)\n• İPTAL = Vazgeç",
-                          "How would you like to import Excel data?\n\n• YES = Merge / Update existing rooms\n• NO = Clear existing rooms and load only from this Excel (Product photos are preserved)\n• CANCEL = Abort"),
+                        T("Genel Envanter verileri nasıl yüklensin? (Laptop Envanteri etkilenmez)\n\n• EVET = Mevcut odaların üzerine ekle / güncelle (Birleştir)\n• HAYIR = Mevcut odaları temizle, sadece bu Excel'deki odaları yükle (Ürün fotoğrafları korunur)\n• İPTAL = Vazgeç",
+                          "How would you like to import General Inventory Excel data? (Laptop Inventory is untouched)\n\n• YES = Merge / Update existing rooms\n• NO = Clear existing rooms and load only from this Excel (Product photos are preserved)\n• CANCEL = Abort"),
                         T("Excel İçe Aktarma", "Import from Excel"),
                         MessageBoxButtons.YesNoCancel,
                         MessageBoxIcon.Question);
@@ -3806,16 +4344,16 @@ namespace EnvanterSayimApp
                     try
                     {
                         var res = ExcelHelper.ImportFromExcelOrCsv(store, ofd.FileName, replaceRooms);
-                        if (store.Rooms.Count > 0 && (currentRoomId == null || !store.Rooms.Any(r => r.Id == currentRoomId)))
+                        if (store.CurrentRooms.Count > 0 && (currentRoomId == null || !store.CurrentRooms.Any(r => r.Id == currentRoomId)))
                         {
-                            currentRoomId = store.Rooms[0].Id;
+                            currentRoomId = store.CurrentRooms[0].Id;
                         }
                         AppHelper.SaveStore(store);
                         RefreshAll();
 
                         MessageBox.Show(
-                            T($"Excel verileri başarıyla yüklendi!\n\n• İşlenen Oda Sayısı: {res.RoomsImported}\n• Yeni Eklenen Ürün Çeşidi: {res.ProductsAdded}\n• Güncellenen Ürün Hücresi: {res.CellEntriesUpdated}\n• Yüklenen Laptop Seri No: {res.SerialsImported}",
-                              $"Excel data imported successfully!\n\n• Rooms Processed: {res.RoomsImported}\n• New Product Types Added: {res.ProductsAdded}\n• Product Cells Updated: {res.CellEntriesUpdated}\n• Laptop Serial Numbers Imported: {res.SerialsImported}"),
+                            T($"Genel Envanter Excel verileri başarıyla yüklendi!\n\n• İşlenen Oda Sayısı: {res.RoomsImported}\n• Yeni Eklenen Ürün Çeşidi: {res.ProductsAdded}\n• Güncellenen Ürün Hücresi: {res.CellEntriesUpdated}",
+                              $"General Inventory Excel data imported successfully!\n\n• Rooms Processed: {res.RoomsImported}\n• New Product Types Added: {res.ProductsAdded}\n• Product Cells Updated: {res.CellEntriesUpdated}"),
                             T("İçe Aktarma Tamamlandı", "Import Completed"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -3832,113 +4370,13 @@ namespace EnvanterSayimApp
             }
         }
 
-        private void OpenLaptopExcelDialog()
-        {
-            using (Form dlg = new Form())
-            {
-                dlg.Text = T("Laptop Excel Listesi", "Laptop Excel List");
-                dlg.Size = new Size(460, 268);
-                dlg.StartPosition = FormStartPosition.CenterParent;
-                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dlg.MaximizeBox = false;
-                dlg.MinimizeBox = false;
-                dlg.BackColor = ColCard;
-                dlg.ForeColor = ColTextDark;
-                dlg.Font = new Font("Segoe UI", 9.5f);
-                dlg.HandleCreated += (s, e) => AppHelper.ApplyWindowTitleBarTheme(dlg, store.DarkMode);
-
-                Label lblTitle = new Label
-                {
-                    Text = T("Laptoplar İçin Ayrı Excel İçe / Dışa Aktar", "Separate Excel Import / Export for Laptops"),
-                    Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-                    ForeColor = ColTextDark,
-                    Location = new Point(20, 18),
-                    Size = new Size(410, 26)
-                };
-
-                Label lblDesc = new Label
-                {
-                    Text = T("Sadece laptopların oda, model, seri no ve durum listesini ayrı bir Excel (.xlsx / .csv) olarak dışa aktarabilir veya geri yükleyebilirsiniz.",
-                             "Export or import only your laptops (room, model, serial no & status) as a dedicated Excel (.xlsx / .csv) list without affecting other items."),
-                    Font = new Font("Segoe UI", 8.8f),
-                    ForeColor = ColTextMuted,
-                    Location = new Point(20, 48),
-                    Size = new Size(406, 44)
-                };
-
-                Label lblFormat = new Label
-                {
-                    Text = T("Format:  Room  |  Laptop  |  NO  |  SERİ NO  |  DURUM", "Format:  Room  |  Laptop  |  NO  |  SERIAL NO  |  STATUS"),
-                    Font = new Font("Consolas", 8.8f, FontStyle.Bold),
-                    ForeColor = ColSecondary,
-                    BackColor = ColBg,
-                    Location = new Point(20, 98),
-                    Size = new Size(404, 30),
-                    TextAlign = ContentAlignment.MiddleCenter
-                };
-
-                Button btnLapExport = new Button
-                {
-                    Text = T("Laptop Excel İndir (.xlsx)", "Export Laptop Excel (.xlsx)"),
-                    Location = new Point(20, 146),
-                    Size = new Size(196, 42),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = ColPrimary,
-                    ForeColor = ColPrimaryFore,
-                    Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
-                    Cursor = Cursors.Hand
-                };
-                btnLapExport.FlatAppearance.BorderSize = 0;
-                btnLapExport.Click += (s, e) =>
-                {
-                    dlg.Close();
-                    ExportLaptopsToExcel();
-                };
-
-                Button btnLapImport = new Button
-                {
-                    Text = T("Laptop Excel Yükle", "Import Laptop Excel"),
-                    Location = new Point(228, 146),
-                    Size = new Size(196, 42),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = ColSecondary,
-                    ForeColor = ColSecondaryFore,
-                    Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
-                    Cursor = Cursors.Hand
-                };
-                btnLapImport.FlatAppearance.BorderSize = 0;
-                btnLapImport.Click += (s, e) =>
-                {
-                    dlg.Close();
-                    ImportLaptopsFromExcel();
-                };
-
-                Button btnClose = new Button
-                {
-                    Text = T("Kapat", "Close"),
-                    Location = new Point(324, 198),
-                    Size = new Size(100, 28),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = ColSurfaceAlt,
-                    ForeColor = ColTextDark,
-                    Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                    Cursor = Cursors.Hand
-                };
-                btnClose.FlatAppearance.BorderSize = 0;
-                btnClose.Click += (s, e) => dlg.Close();
-
-                dlg.Controls.AddRange(new Control[] { lblTitle, lblDesc, lblFormat, btnLapExport, btnLapImport, btnClose });
-                dlg.ShowDialog(this);
-            }
-        }
-
         private void ExportLaptopsToExcel()
         {
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
-                sfd.Title = T("Laptop Excel Listesini Kaydet (.xlsx)", "Save Laptop Excel List (.xlsx)");
+                sfd.Title = T("Laptop Envanteri Excel Dosyasını Kaydet (.xlsx)", "Save Laptop Inventory Excel (.xlsx)");
                 sfd.Filter = "Excel Workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv";
-                sfd.FileName = $"Laptop_Listesi_{DateTime.Now:yyyy-MM-dd}.xlsx";
+                sfd.FileName = $"Laptop_Envanteri_{DateTime.Now:yyyy-MM-dd}.xlsx";
 
                 if (sfd.ShowDialog(this) == DialogResult.OK)
                 {
@@ -3951,8 +4389,8 @@ namespace EnvanterSayimApp
                             ExcelHelper.ExportLaptopsToXlsx(store, sfd.FileName);
 
                         MessageBox.Show(
-                            T("Laptop listesi başarıyla Excel olarak kaydedildi!\n\nSütunlar: Room | Laptop | NO | SERİ NO | DURUM\n\nExcel'de seri numaralarını doldurup 'Laptop Excel → Yükle' ile geri içeri aktarabilirsiniz.",
-                              "Laptop Excel list saved successfully!\n\nColumns: Room | Laptop | NO | SERIAL NO | STATUS\n\nFill in serial numbers in Excel and import it back via 'Laptop Excel → Import'."),
+                            T("Laptop Envanteri başarıyla Excel olarak kaydedildi!\n\n• 1. Sekme (Laptop_Seri_Nolar): Room | Laptop | NO | SERİ NO | DURUM\n• 2. Sekme (Laptop_Matris): Oda x Laptop adet özeti\n\nExcel'de düzenleyip 'Laptop Excel Yükle' ile geri aktarabilirsiniz.",
+                              "Laptop Inventory saved to Excel successfully!\n\n• Sheet 1 (Laptop_Serials): Room | Laptop | NO | SERIAL NO | STATUS\n• Sheet 2 (Laptop_Matrix): Room x Laptop count matrix\n\nEdit in Excel and import back via 'Import Laptop Excel'."),
                             T("Laptop Excel Kaydedildi", "Laptop Excel Saved"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -3969,34 +4407,34 @@ namespace EnvanterSayimApp
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = T("Laptop Excel Listesi Yükle (.xlsx / .xls / .csv)", "Import Laptop Excel List (.xlsx / .xls / .csv)");
+                ofd.Title = T("Laptop Envanteri Excel Yükle (.xlsx / .xls / .csv)", "Import Laptop Inventory Excel (.xlsx / .xls / .csv)");
                 ofd.Filter = "Excel & CSV (*.xlsx;*.xlsm;*.xls;*.csv)|*.xlsx;*.xlsm;*.xls;*.csv|Excel Workbook (*.xlsx;*.xlsm;*.xls)|*.xlsx;*.xlsm;*.xls|CSV (*.csv)|*.csv";
 
                 if (ofd.ShowDialog(this) == DialogResult.OK)
                 {
                     var modeChoice = MessageBox.Show(
-                        T("Laptop seri no listesi nasıl yüklensin?\n\n• EVET = Mevcut laptop seri numaralarının üzerine ekle / güncelle (Birleştir)\n• HAYIR = Mevcut laptop seri numaralarını temizle, sadece bu Excel'dekileri yükle (Diğer ürünlere dokunulmaz)\n• İPTAL = Vazgeç",
-                          "How would you like to import the Laptop Excel list?\n\n• YES = Merge / Update existing laptop serial numbers\n• NO = Clear existing laptop serial numbers and load only from this Excel (Other items are untouched)\n• CANCEL = Abort"),
+                        T("Laptop Envanteri Excel listesi nasıl yüklensin? (Genel Envanter etkilenmez)\n\n• EVET = Mevcut laptop odaları ve seri nolarıyla birleştir / güncelle\n• HAYIR = Laptop Envanteri odalarını temizle, sadece bu Excel'dekileri yükle\n• İPTAL = Vazgeç",
+                          "How would you like to import the Laptop Inventory Excel list? (General Inventory is untouched)\n\n• YES = Merge / Update existing laptop rooms & serial numbers\n• NO = Clear Laptop Inventory rooms and load only from this Excel\n• CANCEL = Abort"),
                         T("Laptop Excel Yükle", "Import Laptop Excel"),
                         MessageBoxButtons.YesNoCancel,
                         MessageBoxIcon.Question);
 
                     if (modeChoice == DialogResult.Cancel) return;
-                    bool replaceSerials = (modeChoice == DialogResult.No);
+                    bool replaceExisting = (modeChoice == DialogResult.No);
 
                     try
                     {
-                        var res = ExcelHelper.ImportLaptopsFromExcelOrCsv(store, ofd.FileName, replaceSerials);
-                        if (store.Rooms.Count > 0 && (currentRoomId == null || !store.Rooms.Any(r => r.Id == currentRoomId)))
+                        var res = ExcelHelper.ImportLaptopsFromExcelOrCsv(store, ofd.FileName, replaceExisting);
+                        if (store.CurrentRooms.Count > 0 && (currentRoomId == null || !store.CurrentRooms.Any(r => r.Id == currentRoomId)))
                         {
-                            currentRoomId = store.Rooms[0].Id;
+                            currentRoomId = store.CurrentRooms[0].Id;
                         }
                         AppHelper.SaveStore(store);
                         RefreshAll();
 
                         MessageBox.Show(
-                            T($"Laptop Excel listesi başarıyla yüklendi!\n\n• İşlenen Oda Sayısı: {res.RoomsImported}\n• Yeni Eklenen Laptop Seri No: {res.SerialsImported}\n• Güncellenen Seri No: {res.SerialsUpdated}\n• Yeni Laptop Modeli: {res.ProductsAdded}",
-                              $"Laptop Excel list imported successfully!\n\n• Rooms Processed: {res.RoomsImported}\n• New Serial Numbers Added: {res.SerialsImported}\n• Existing Serials Updated: {res.SerialsUpdated}\n• New Laptop Models Added: {res.ProductsAdded}"),
+                            T($"Laptop Envanteri Excel listesi başarıyla yüklendi!\n\n• İşlenen Oda Sayısı: {res.RoomsImported}\n• Yeni Eklenen Laptop Seri No: {res.SerialsImported}\n• Güncellenen Seri No: {res.SerialsUpdated}\n• Güncellenen Adet Hücresi: {res.CellEntriesUpdated}\n• Yeni Laptop Modeli: {res.ProductsAdded}",
+                              $"Laptop Inventory Excel list imported successfully!\n\n• Rooms Processed: {res.RoomsImported}\n• New Serial Numbers Added: {res.SerialsImported}\n• Existing Serials Updated: {res.SerialsUpdated}\n• Count Cells Updated: {res.CellEntriesUpdated}\n• New Laptop Models Added: {res.ProductsAdded}"),
                             T("Laptop Excel Yüklendi", "Laptop Excel Imported"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -4017,18 +4455,24 @@ namespace EnvanterSayimApp
 
         private void ResetAllData()
         {
+            string msg = IsLaptopMode
+                ? T("SADECE LAPTOP ENVANTERİ'NDEKİ TÜM ODALARI, MODELLERİ VE SERİ NOLARI SİLMEK İSTEDİĞİNİZE EMİN MİSİNİZ?\n(Genel Envanter korunur)",
+                    "ARE YOU SURE YOU WANT TO DELETE ALL ROOMS, MODELS AND SERIALS IN LAPTOP INVENTORY?\n(General Inventory is preserved)")
+                : T("SADECE GENEL ENVANTER'DEKİ TÜM ODALARI VE ÜRÜNLERİ SİLMEK İSTEDİĞİNİZE EMİN MİSİNİZ?\n(Laptop Envanteri korunur)",
+                    "ARE YOU SURE YOU WANT TO DELETE ALL ROOMS AND PRODUCTS IN GENERAL INVENTORY?\n(Laptop Inventory is preserved)");
+
             var res = MessageBox.Show(
-                T("TÜM ODALARI VE ÜRÜNLERİ SİLMEK İSTEDİĞİNİZE EMİN MİSİNİZ?", "ARE YOU SURE YOU WANT TO DELETE ALL ROOMS AND PRODUCTS?"),
-                T("Sıfırla", "Reset All"),
+                msg,
+                T("Sıfırla", "Reset Inventory"),
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
             if (res == DialogResult.Yes)
             {
                 AppHelper.ClearImageCache();
-                store.Rooms.Clear();
-                store.Pages.Clear();
-                store.Products.Clear();
-                store.ActivePageId = "";
+                store.CurrentRooms.Clear();
+                store.CurrentPages.Clear();
+                store.CurrentProducts.Clear();
+                store.CurrentActivePageId = "";
                 AppHelper.EnsureCurrentMonthPage(store, null, true);
                 currentRoomId = null;
                 AppHelper.SaveStore(store);
@@ -4618,7 +5062,9 @@ namespace EnvanterSayimApp
             this.store = store;
             this.currentRoom = currentRoom;
 
-            this.Text = T($"Odaya Ürün Ekle — {currentRoom.Name}", $"Add Product to Room — {currentRoom.Name}");
+            this.Text = store.IsLaptopMode
+                ? T($"Odaya Laptop Ekle — {currentRoom.Name}", $"Add Laptop to Room — {currentRoom.Name}")
+                : T($"Odaya Ürün Ekle — {currentRoom.Name}", $"Add Product to Room — {currentRoom.Name}");
             this.Size = new Size(680, 700);
             this.StartPosition = FormStartPosition.CenterParent;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -4640,9 +5086,10 @@ namespace EnvanterSayimApp
 
         private void BuildDialogUI()
         {
+            bool isLap = store.IsLaptopMode;
             Label lblHeader = new Label
             {
-                Text = T("1) Daha Önce Eklenmiş Ürünlerden Seçin", "1) Select from Previously Added Products"),
+                Text = isLap ? T("1) Laptop Havuzundan Model Seçin", "1) Select from Laptop Model Pool") : T("1) Daha Önce Eklenmiş Ürünlerden Seçin", "1) Select from Previously Added Products"),
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 ForeColor = ColTextDark,
                 Location = new Point(18, 14),
@@ -4651,7 +5098,7 @@ namespace EnvanterSayimApp
 
             Label lblSearch = new Label
             {
-                Text = T("Ürün Ara:", "Search:"),
+                Text = isLap ? T("Laptop Ara:", "Search:") : T("Ürün Ara:", "Search:"),
                 ForeColor = ColTextMuted,
                 Location = new Point(18, 46),
                 AutoSize = true
@@ -4693,14 +5140,14 @@ namespace EnvanterSayimApp
 
             Label lblNewTitle = new Label
             {
-                Text = T("2) Listede Yok mu? Yeni Ürün Oluştur ve Bu Odaya Ekle", "2) Not in List? Create New Product & Add to Room"),
+                Text = isLap ? T("2) Listede Yok mu? Yeni Laptop Modeli Oluştur ve Ekle", "2) Not in List? Create New Laptop Model & Add") : T("2) Listede Yok mu? Yeni Ürün Oluştur ve Bu Odaya Ekle", "2) Not in List? Create New Product & Add to Room"),
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 ForeColor = ColTextDark,
                 Location = new Point(14, 10),
                 AutoSize = true
             };
 
-            Label lblNewName = new Label { Text = T("Yeni Ürün Adı *", "New Product Name *"), Location = new Point(14, 42), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            Label lblNewName = new Label { Text = isLap ? T("Yeni Laptop Model Adı *", "New Laptop Model *") : T("Yeni Ürün Adı *", "New Product Name *"), Location = new Point(14, 42), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             txtNewName = new TextBox { Location = new Point(14, 64), Size = new Size(340, 28), BackColor = ColBg, ForeColor = ColTextDark, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f) };
 
             Label lblNewQty = new Label { Text = T("Başlangıç Adedi", "Initial Qty"), Location = new Point(370, 42), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
@@ -4764,7 +5211,7 @@ namespace EnvanterSayimApp
 
             Button btnCreateAndAdd = new Button
             {
-                Text = T("+ Yeni Ürünü Oluştur ve Odaya Ekle", "+ Create New Product & Add to Room"),
+                Text = isLap ? T("+ Yeni Laptop Modelini Oluştur ve Odaya Ekle", "+ Create New Laptop Model & Add to Room") : T("+ Yeni Ürünü Oluştur ve Odaya Ekle", "+ Create New Product & Add to Room"),
                 Location = new Point(14, 152),
                 Size = new Size(595, 42),
                 BackColor = ColPrimary,
@@ -4792,7 +5239,7 @@ namespace EnvanterSayimApp
             existingProductsPanel.Controls.Clear();
 
             string q = (txtSearch.Text ?? "").Trim().ToLowerInvariant();
-            var matched = store.Products
+            var matched = store.CurrentProducts
                 .Where(p => p.Name.ToLowerInvariant().Contains(q) || L(p.Name).ToLowerInvariant().Contains(q))
                 .ToList();
 
@@ -4801,7 +5248,7 @@ namespace EnvanterSayimApp
                 bool inThisRoom = currentRoom.HasProduct(prod.Id);
                 int qtyInThisRoom = currentRoom.GetQuantity(prod.Id);
 
-                var otherRooms = store.Rooms
+                var otherRooms = store.CurrentRooms
                     .Where(r => r.Id != currentRoom.Id && r.HasProduct(prod.Id))
                     .Select(r => $"{r.Name} ({r.GetQuantity(prod.Id)})")
                     .ToList();
@@ -4887,7 +5334,7 @@ namespace EnvanterSayimApp
             if (string.IsNullOrEmpty(name)) return;
 
             int startQty = (int)numNewQty.Value;
-            var existing = store.Products.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var existing = store.CurrentProducts.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (existing != null)
             {
                 if (!string.IsNullOrEmpty(newPhotoBase64) && string.IsNullOrEmpty(existing.PhotoBase64))
@@ -4899,11 +5346,11 @@ namespace EnvanterSayimApp
             {
                 var newProd = new ProductItem
                 {
-                    Id = "p_" + DateTime.Now.Ticks,
+                    Id = (store.IsLaptopMode ? "lp_" : "p_") + DateTime.Now.Ticks,
                     Name = name,
                     PhotoBase64 = newPhotoBase64
                 };
-                store.Products.Insert(0, newProd);
+                store.CurrentProducts.Insert(0, newProd);
                 currentRoom.SetQuantity(newProd.Id, startQty);
             }
 
