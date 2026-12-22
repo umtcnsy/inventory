@@ -1,4 +1,4 @@
-const CACHE_NAME = 'envanter-sayim-v10';
+const CACHE_NAME = 'envanter-sayim-v11';
 const ASSETS = [
   './',
   './index.html',

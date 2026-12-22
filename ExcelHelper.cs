@@ -39,21 +39,67 @@ namespace EnvanterSayimApp
 
             bool isEn = store.Language == "en";
             string sheet1Name = SanitizeSheetName(isEn ? "Inventory" : "Envanter");
+            string sheet2Name = SanitizeSheetName(isEn ? "Category_Summary" : "Kategori_Ozeti");
 
-            // Sheet 1 (Matris): Room | Ürün 1 | Ürün 2 | ... (Sadece Genel Envanter)
-            var products = (store.Products ?? new List<ProductItem>()).ToList();
+            // Sheet 1 (Matris): Room | Ürün 1 | Ürün 2 | ... (Kategoriye göre sıralı Genel Envanter)
+            var products = (store.Products ?? new List<ProductItem>())
+                .OrderBy(p => AppHelper.GetCategorySortOrder(AppHelper.GetProductCategory(p)))
+                .ThenBy(p => AppHelper.GetProductCategory(p), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => AppHelper.LocalizeText(p.Name, isEn), StringComparer.OrdinalIgnoreCase)
+                .ToList();
             var rooms = (store.Rooms ?? new List<RoomData>()).ToList();
             var sheet1Rows = BuildMatrixRows(products, rooms, isEn);
+            var sheet2Rows = BuildCategorySummaryRows(products, rooms, isEn);
 
             WriteXlsxSafely(filePath, zip =>
             {
-                WriteZipText(zip, "[Content_Types].xml", BuildSingleSheetContentTypesXml());
+                WriteZipText(zip, "[Content_Types].xml", BuildContentTypesXml());
                 WriteZipText(zip, "_rels/.rels", BuildRootRelsXml());
-                WriteZipText(zip, "xl/workbook.xml", BuildSingleSheetWorkbookXml(sheet1Name));
-                WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
+                WriteZipText(zip, "xl/workbook.xml", BuildWorkbookXml(sheet1Name, sheet2Name));
+                WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildWorkbookRelsXml());
                 WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
                 WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(sheet1Rows, new[] { 20.0 }, 18.0));
+                WriteZipText(zip, "xl/worksheets/sheet2.xml", BuildWorksheetXml(sheet2Rows, new[] { 24.0, 16.0, 16.0, 56.0 }, 20.0));
             });
+        }
+
+        private static List<List<object>> BuildCategorySummaryRows(List<ProductItem> products, List<RoomData> rooms, bool isEn)
+        {
+            var rows = new List<List<object>>
+            {
+                new List<object>
+                {
+                    isEn ? "CATEGORY" : "KATEGORİ",
+                    isEn ? "ITEM VARIETIES" : "ÜRÜN ÇEŞİDİ",
+                    isEn ? "TOTAL QTY" : "TOPLAM ADET",
+                    isEn ? "ITEMS BREAKDOWN" : "ÜRÜN DAĞILIMI"
+                }
+            };
+
+            var groups = products
+                .GroupBy(p => AppHelper.GetProductCategory(p), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => AppHelper.GetCategorySortOrder(g.Key))
+                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var grp in groups)
+            {
+                var items = grp.ToList();
+                int totalQty = items.Sum(p => rooms.Sum(r => r.GetQuantity(p.Id)));
+                string breakdown = string.Join(", ", items.Select(p =>
+                {
+                    int q = rooms.Sum(r => r.GetQuantity(p.Id));
+                    return $"{AppHelper.LocalizeText(p.Name, isEn)} ({q})";
+                }));
+                rows.Add(new List<object>
+                {
+                    AppHelper.LocalizeCategory(grp.Key, isEn),
+                    items.Count,
+                    totalQty,
+                    breakdown
+                });
+            }
+
+            return rows;
         }
 
         private static List<List<object>> BuildMatrixRows(List<ProductItem> products, List<RoomData> rooms, bool isEn)
@@ -230,31 +276,32 @@ namespace EnvanterSayimApp
         public static void ExportComparisonToXlsx(InventoryStore store, string page1Label, string page2Label, List<ComparisonRow> items, string filePath)
         {
             bool isEn = store.Language == "en";
+            bool includeCat = !store.IsLaptopMode;
             string sheetName = SanitizeSheetName(isEn ? "Comparison" : "Karsilastirma");
-            var rows = new List<List<object>>
-            {
-                new List<object>
-                {
-                    isEn ? "Product Name" : "Ürün Adı",
-                    isEn ? $"{page1Label} Qty" : $"{page1Label} Miktarı",
-                    isEn ? $"{page2Label} Qty" : $"{page2Label} Miktarı",
-                    isEn ? "Diff (+/-)" : "Fark (+/-)",
-                    isEn ? "Status" : "Durum"
-                }
-            };
+            var header = new List<object> { isEn ? (includeCat ? "Product Name" : "Laptop Model") : (includeCat ? "Ürün Adı" : "Laptop Modeli") };
+            if (includeCat) header.Add(isEn ? "Category" : "Kategori");
+            header.Add(isEn ? $"{page1Label} Qty" : $"{page1Label} Miktarı");
+            header.Add(isEn ? $"{page2Label} Qty" : $"{page2Label} Miktarı");
+            header.Add(isEn ? "Diff (+/-)" : "Fark (+/-)");
+            header.Add(isEn ? "Status" : "Durum");
+
+            var rows = new List<List<object>> { header };
 
             foreach (var it in (items ?? new List<ComparisonRow>()))
             {
                 string diffText = it.Diff > 0 ? "+" + it.Diff : it.Diff.ToString();
-                rows.Add(new List<object>
-                {
-                    AppHelper.LocalizeText(it.ProductName, isEn),
-                    it.Qty1,
-                    it.Qty2,
-                    diffText,
-                    AppHelper.GetComparisonStatusLabel(it.StatusCode, isEn)
-                });
+                var r = new List<object> { AppHelper.LocalizeText(it.ProductName, isEn) };
+                if (includeCat) r.Add(AppHelper.LocalizeCategory(it.Category, isEn));
+                r.Add(it.Qty1);
+                r.Add(it.Qty2);
+                r.Add(diffText);
+                r.Add(AppHelper.GetComparisonStatusLabel(it.StatusCode, isEn));
+                rows.Add(r);
             }
+
+            double[] widths = includeCat
+                ? new[] { 28.0, 18.0, 22.0, 22.0, 14.0, 16.0 }
+                : new[] { 30.0, 24.0, 24.0, 14.0, 16.0 };
 
             WriteXlsxSafely(filePath, zip =>
             {
@@ -263,7 +310,7 @@ namespace EnvanterSayimApp
                 WriteZipText(zip, "xl/workbook.xml", BuildSingleSheetWorkbookXml(sheetName));
                 WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
                 WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
-                WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, new[] { 30.0, 24.0, 24.0, 14.0, 16.0 }, 20.0));
+                WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, widths, 20.0));
             });
         }
 
@@ -643,6 +690,11 @@ namespace EnvanterSayimApp
                 int detailProdColIdx = FindProductColumnIndex(normHeader);
                 int detailRoomColIdx = FindRoomColumnIndex(normHeader);
 
+                // Kategori_Ozeti / Category_Summary özet sekmesini oda olarak içe aktarma!
+                string firstColNorm = normHeader.FirstOrDefault(h => !string.IsNullOrEmpty(h)) ?? "";
+                if ((firstColNorm == "KATEGORI" || firstColNorm == "CATEGORY") && detailRoomColIdx < 0)
+                    continue;
+
                 if (detailRoomColIdx >= 0 && detailProdColIdx >= 0 && detailQtyColIdx >= 0)
                 {
                     ImportDetailSheet(store, sheetRows, headerRowIdx, normHeader, detailRoomColIdx, detailProdColIdx, detailQtyColIdx, result, allTouchedRooms, false);
@@ -755,6 +807,7 @@ namespace EnvanterSayimApp
             bool useLaptopBucket)
         {
             int noteColIdx = normHeader.FindIndex(h => h == "NOTE" || h == "ACIKLAMA" || h == "NOT");
+            int catColIdx = normHeader.FindIndex(h => h == "KATEGORI" || h == "CATEGORY" || h == "TUR" || h == "TYPE");
             int serialListColIdx = normHeader.FindIndex(h =>
                 h.Contains("SERI NO TABLOSU") || h.Contains("SERIAL TABLE") || h == "SERI NOLAR" || h == "SERIALS");
 
@@ -783,6 +836,12 @@ namespace EnvanterSayimApp
                 touchedRooms.Add(room.Id);
 
                 var prod = FindOrCreateProduct(store, prodName, result, useLaptopBucket);
+                if (!useLaptopBucket && catColIdx >= 0 && catColIdx < row.Count)
+                {
+                    string catVal = CleanCell(row[catColIdx]);
+                    if (!string.IsNullOrWhiteSpace(catVal))
+                        prod.Category = AppHelper.NormalizeCategory(catVal, prod.Name);
+                }
 
                 if (TryParseQuantity(qtyText, out int qty))
                 {
@@ -1381,12 +1440,18 @@ namespace EnvanterSayimApp
                        pEn.Equals(cleanEn, StringComparison.OrdinalIgnoreCase);
             });
 
-            if (existing != null) return existing;
+            if (existing != null)
+            {
+                if (!useLaptopBucket && string.IsNullOrWhiteSpace(existing.Category))
+                    existing.Category = AppHelper.InferCategory(existing.Name);
+                return existing;
+            }
 
             var created = new ProductItem
             {
                 Id = (useLaptopBucket ? "lp_" : "p_") + Guid.NewGuid().ToString("N").Substring(0, 10),
                 Name = clean,
+                Category = useLaptopBucket ? "" : AppHelper.InferCategory(clean),
                 PhotoBase64 = null
             };
             products.Add(created);

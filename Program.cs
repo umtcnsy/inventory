@@ -28,6 +28,7 @@ namespace EnvanterSayimApp
     {
         public string Id { get; set; }
         public string Name { get; set; }
+        public string Category { get; set; } = "";
         public string PhotoBase64 { get; set; }
     }
 
@@ -55,6 +56,7 @@ namespace EnvanterSayimApp
         public string ProductKey { get; set; } = "";
         public string ProductId { get; set; } = "";
         public string ProductName { get; set; } = "";
+        public string Category { get; set; } = "";
         public int Qty1 { get; set; }
         public int Qty2 { get; set; }
         public int Diff => Qty2 - Qty1;
@@ -222,6 +224,161 @@ namespace EnvanterSayimApp
         {
             if (string.IsNullOrWhiteSpace(productName)) return false;
             return productName.IndexOf("laptop", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // =====================================================================
+        // GENEL ENVANTER KATEGORİ SİSTEMİ (KULAKLIK, KLAVYE, MOUSE, MONİTÖR...)
+        // =====================================================================
+        public static readonly string[] DefaultCategories = new[]
+        {
+            "Kulaklık",
+            "Klavye",
+            "Mouse",
+            "Monitör",
+            "Kablo & Aksesuar",
+            "Ses & Görüntü",
+            "Yazıcı & Ofis",
+            "Ağ & Network",
+            "Diğer"
+        };
+
+        public static string InferCategory(string productName)
+        {
+            if (string.IsNullOrWhiteSpace(productName)) return "Diğer";
+            string s = productName.Trim().ToLowerInvariant()
+                .Replace('ı', 'i').Replace('İ', 'i')
+                .Replace('ğ', 'g').Replace('ü', 'u')
+                .Replace('ş', 's').Replace('ö', 'o').Replace('ç', 'c');
+
+            // 1. Klavye
+            if (s.Contains("klavye") || s.Contains("keyboard") || s.Contains("keycap") || s.Contains("numpad"))
+                return "Klavye";
+
+            // 2. Mouse
+            if (s.Contains("mouse") || s.Contains("fare") || s.Contains("trackpad") || s.Contains("touchpad"))
+                return "Mouse";
+
+            // 3. Kulaklık (ASUS TUF vb. kulaklık modelleri dahil)
+            if (s.Contains("kulak") || s.Contains("headset") || s.Contains("headphone") || s.Contains("earphone") ||
+                s.Contains("earbud") || s.Contains("airpod") || s.Contains("mikrofon") || s == "mic" ||
+                s == "tuf" || s.Contains(" tuf") || s.StartsWith("tuf "))
+                return "Kulaklık";
+
+            // 4. Monitör
+            if (s.Contains("monitor") || s.Contains("ekran") || s.Contains("display") || s.Contains("projek") || s == "tv" || s.EndsWith(" tv"))
+                return "Monitör";
+
+            // 5. Kablo & Aksesuar
+            if (s.Contains("kablo") || s.Contains("cable") || s.Contains("hdmi") || s.Contains("usb") ||
+                s.Contains("type-c") || s.Contains("adaptor") || s.Contains("adapter") || s.Contains("sarj") ||
+                s.Contains("charger") || s.Contains("dock") || s.Contains("dongle") || s.Contains("hub") ||
+                s.Contains("priz") || s.Contains("uzatma") || s.Contains("stand") || s.Contains("canta") || s.Contains("bag"))
+                return "Kablo & Aksesuar";
+
+            // 6. Ses & Görüntü
+            if (s.Contains("kamera") || s.Contains("webcam") || s.Contains("camera") || s.Contains("hoparlor") || s.Contains("speaker"))
+                return "Ses & Görüntü";
+
+            // 7. Yazıcı & Ofis
+            if (s.Contains("yazici") || s.Contains("printer") || s.Contains("tarayici") || s.Contains("scanner") ||
+                s.Contains("toner") || s.Contains("kartus"))
+                return "Yazıcı & Ofis";
+
+            // 8. Ağ & Network
+            if (s.Contains("router") || s.Contains("modem") || s.Contains("switch") || s.Contains("access point") ||
+                s.Contains("ethernet") || s.Contains("wifi") || s.Contains("wi-fi"))
+                return "Ağ & Network";
+
+            return "Diğer";
+        }
+
+        public static string NormalizeCategory(string rawCategory, string productName)
+        {
+            if (string.IsNullOrWhiteSpace(rawCategory))
+                return InferCategory(productName);
+
+            string t = rawCategory.Trim();
+            string s = t.ToLowerInvariant()
+                .Replace('ı', 'i').Replace('İ', 'i')
+                .Replace('ğ', 'g').Replace('ü', 'u')
+                .Replace('ş', 's').Replace('ö', 'o').Replace('ç', 'c');
+
+            if (s == "kulaklik" || s == "headset" || s == "headsets" || s == "headphone" || s == "headphones") return "Kulaklık";
+            if (s == "klavye" || s == "keyboard" || s == "keyboards") return "Klavye";
+            if (s == "mouse" || s == "mice" || s == "fare") return "Mouse";
+            if (s == "monitor" || s == "monitors") return "Monitör";
+            if (s == "kablo & aksesuar" || s == "kablo" || s == "aksesuar" || s == "cable & accessory" || s == "cables & accessories" || s == "cables" || s == "accessories") return "Kablo & Aksesuar";
+            if (s == "ses & goruntu" || s == "audio & video") return "Ses & Görüntü";
+            if (s == "yazici & ofis" || s == "printer & office" || s == "yazici" || s == "printer") return "Yazıcı & Ofis";
+            if (s == "ag & network" || s == "network" || s == "ag") return "Ağ & Network";
+            if (s == "diger" || s == "other" || s == "genel" || s == "general") return "Diğer";
+
+            return t;
+        }
+
+        public static string GetProductCategory(ProductItem product)
+        {
+            if (product == null) return "Diğer";
+            return NormalizeCategory(product.Category, product.Name);
+        }
+
+        public static string LocalizeCategory(string category, bool isEn)
+        {
+            string norm = string.IsNullOrWhiteSpace(category) ? "Diğer" : category.Trim();
+            if (!isEn) return norm;
+            if (norm.Equals("Kulaklık", StringComparison.OrdinalIgnoreCase)) return "Headset";
+            if (norm.Equals("Klavye", StringComparison.OrdinalIgnoreCase)) return "Keyboard";
+            if (norm.Equals("Mouse", StringComparison.OrdinalIgnoreCase)) return "Mouse";
+            if (norm.Equals("Monitör", StringComparison.OrdinalIgnoreCase)) return "Monitor";
+            if (norm.Equals("Kablo & Aksesuar", StringComparison.OrdinalIgnoreCase)) return "Cable & Accessory";
+            if (norm.Equals("Ses & Görüntü", StringComparison.OrdinalIgnoreCase)) return "Audio & Video";
+            if (norm.Equals("Yazıcı & Ofis", StringComparison.OrdinalIgnoreCase)) return "Printer & Office";
+            if (norm.Equals("Ağ & Network", StringComparison.OrdinalIgnoreCase)) return "Network";
+            if (norm.Equals("Diğer", StringComparison.OrdinalIgnoreCase)) return "Other";
+            return norm;
+        }
+
+        public static int GetCategorySortOrder(string category)
+        {
+            string norm = string.IsNullOrWhiteSpace(category) ? "Diğer" : category.Trim();
+            for (int i = 0; i < DefaultCategories.Length; i++)
+            {
+                if (DefaultCategories[i].Equals(norm, StringComparison.OrdinalIgnoreCase))
+                    return (i == DefaultCategories.Length - 1) ? 999 : i;
+            }
+            return 100;
+        }
+
+        public static List<string> GetAllCategoryChoices(InventoryStore store)
+        {
+            var list = new List<string>(DefaultCategories);
+            if (store != null && store.Products != null)
+            {
+                foreach (var p in store.Products)
+                {
+                    string cat = GetProductCategory(p);
+                    if (!list.Any(x => x.Equals(cat, StringComparison.OrdinalIgnoreCase)))
+                        list.Insert(Math.Max(0, list.Count - 1), cat);
+                }
+            }
+            return list;
+        }
+
+        public static bool EnsureProductCategories(InventoryStore store)
+        {
+            if (store == null || store.Products == null) return false;
+            bool changed = false;
+            foreach (var p in store.Products)
+            {
+                if (p == null) continue;
+                string normalized = NormalizeCategory(p.Category, p.Name);
+                if (!string.Equals(p.Category, normalized, StringComparison.Ordinal))
+                {
+                    p.Category = normalized;
+                    changed = true;
+                }
+            }
+            return changed;
         }
 
         // İngilizce arayüzde kayıtlı varsayılan Türkçe açıklamaları ve terimleri de temiz İngilizce göster
@@ -844,6 +1001,9 @@ namespace EnvanterSayimApp
             if (MigrateLaptopTable(store))
                 changed = true;
 
+            if (EnsureProductCategories(store))
+                changed = true;
+
             SyncProductNameSnapshots(store);
             return changed;
         }
@@ -1334,6 +1494,7 @@ namespace EnvanterSayimApp
                                 ProductKey = key,
                                 ProductId = prod != null ? prod.Id : (entry.ProductId ?? ""),
                                 ProductName = resolvedName,
+                                Category = prod != null ? GetProductCategory(prod) : InferCategory(resolvedName),
                                 Qty1 = 0,
                                 Qty2 = 0
                             };
@@ -1515,6 +1676,8 @@ namespace EnvanterSayimApp
         private ComboBox cmbComparePage2;
         private Label lblCmpStatus;
         private ComboBox cmbCompareStatus;
+        private Label lblCmpCategory;
+        private ComboBox cmbCompareCategory;
         private Label lblCmpSearch;
         private TextBox txtCompareSearch;
         private Button btnExportCompare;
@@ -1575,6 +1738,9 @@ namespace EnvanterSayimApp
         private TextBox txtProductSearch;
         private Button btnViewList;
         private Button btnViewGrid;
+
+        private FlowLayoutPanel categoryFilterBar;
+        private string selectedCategoryFilter = "";
 
         private SmoothFlowPanel mainCardsPanel;
 
@@ -2038,15 +2204,26 @@ namespace EnvanterSayimApp
 
             contentHeaderPanel.Resize += (s, e) => LayoutContentHeader();
 
+            categoryFilterBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 46,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoScroll = false,
+                Padding = new Padding(0, 8, 0, 2)
+            };
+
             mainCardsPanel = new SmoothFlowPanel
             {
                 Dock = DockStyle.Fill,
                 AutoScroll = true,
-                Padding = new Padding(0, 12, 0, 20)
+                Padding = new Padding(0, 8, 0, 20)
             };
             mainCardsPanel.Resize += (s, e) => AdjustListCardWidths();
 
             mainArea.Controls.Add(mainCardsPanel);
+            mainArea.Controls.Add(categoryFilterBar);
             mainArea.Controls.Add(contentHeaderPanel);
 
             // 4. COMPARISON MODULE PANEL (ITEM BAZLI AYLIK KARŞILAŞTIRMA)
@@ -2491,18 +2668,29 @@ namespace EnvanterSayimApp
             cmbCompareStatus = new ComboBox
             {
                 Location = new Point(526, 68),
-                Size = new Size(155, 30),
+                Size = new Size(135, 30),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9.2f, FontStyle.Bold)
             };
             cmbCompareStatus.SelectedIndexChanged += (s, e) => { if (!suppressCompareEvents) RenderComparisonTable(); };
 
-            lblCmpSearch = new Label { Text = "", Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Location = new Point(696, 48), AutoSize = true };
+            lblCmpCategory = new Label { Text = "", Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Location = new Point(672, 48), AutoSize = true };
+            cmbCompareCategory = new ComboBox
+            {
+                Location = new Point(672, 68),
+                Size = new Size(148, 30),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold)
+            };
+            cmbCompareCategory.SelectedIndexChanged += (s, e) => { if (!suppressCompareEvents) RenderComparisonTable(); };
+
+            lblCmpSearch = new Label { Text = "", Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Location = new Point(832, 48), AutoSize = true };
             txtCompareSearch = new TextBox
             {
-                Location = new Point(696, 68),
-                Size = new Size(220, 28),
+                Location = new Point(832, 68),
+                Size = new Size(180, 28),
                 BorderStyle = BorderStyle.FixedSingle,
                 Font = new Font("Segoe UI", 9.5f)
             };
@@ -2511,14 +2699,17 @@ namespace EnvanterSayimApp
             compareTopBar.Resize += (s, e) =>
             {
                 btnExportCompare.Location = new Point(Math.Max(340, compareTopBar.Width - btnExportCompare.Width - 16), 12);
-                txtCompareSearch.Width = Math.Max(150, compareTopBar.Width - txtCompareSearch.Left - 16);
+                int searchX = IsLaptopMode ? 672 : 832;
+                lblCmpSearch.Location = new Point(searchX, 48);
+                txtCompareSearch.Location = new Point(searchX, 68);
+                txtCompareSearch.Width = Math.Max(120, compareTopBar.Width - searchX - 16);
             };
 
             compareTopBar.Controls.AddRange(new Control[]
             {
                 lblCompareTitle, btnExportCompare,
                 lblCmp1, cmbComparePage1, btnSwapCompare, lblCmp2, cmbComparePage2,
-                lblCmpStatus, cmbCompareStatus, lblCmpSearch, txtCompareSearch
+                lblCmpStatus, cmbCompareStatus, lblCmpCategory, cmbCompareCategory, lblCmpSearch, txtCompareSearch
             });
 
             compareKpiPanel = new FlowLayoutPanel
@@ -2558,11 +2749,13 @@ namespace EnvanterSayimApp
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
             };
             dgvCompare.RowTemplate.Height = 38;
-            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColProduct", HeaderText = "Ürün Adı", FillWeight = 34 });
-            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColQty1", HeaderText = "1. Ay Miktarı", FillWeight = 18 });
-            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColQty2", HeaderText = "2. Ay Miktarı", FillWeight = 18 });
-            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColDiff", HeaderText = "Fark (+/-)", FillWeight = 14 });
-            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColStatus", HeaderText = "Durum", FillWeight = 16 });
+            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColProduct", HeaderText = "Ürün Adı", FillWeight = 30 });
+            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColCategory", HeaderText = "Kategori", FillWeight = 16 });
+            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColQty1", HeaderText = "1. Ay Miktarı", FillWeight = 16 });
+            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColQty2", HeaderText = "2. Ay Miktarı", FillWeight = 16 });
+            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColDiff", HeaderText = "Fark (+/-)", FillWeight = 11 });
+            dgvCompare.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColStatus", HeaderText = "Durum", FillWeight = 15 });
+            dgvCompare.Columns["ColCategory"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             dgvCompare.Columns["ColQty1"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             dgvCompare.Columns["ColQty2"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             dgvCompare.Columns["ColDiff"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
@@ -2934,6 +3127,11 @@ namespace EnvanterSayimApp
             cmbCompareStatus.BackColor = ColInputBg;
             cmbCompareStatus.ForeColor = ColTextDark;
 
+            lblCmpCategory.Text = T("Kategori:", "Category:");
+            lblCmpCategory.ForeColor = ColTextMuted;
+            cmbCompareCategory.BackColor = ColInputBg;
+            cmbCompareCategory.ForeColor = ColTextDark;
+
             lblCmpSearch.Text = T("Ürün Ara:", "Search Item:");
             lblCmpSearch.ForeColor = ColTextMuted;
             txtCompareSearch.BackColor = ColInputBg;
@@ -2991,7 +3189,7 @@ namespace EnvanterSayimApp
 
             lblProdSearch.Text = IsLaptopMode
                 ? T("Laptop / Seri No Ara:", "Search Laptop / SN:")
-                : T("Ürün Ara:", "Search Item:");
+                : T("Ürün / Kategori Ara:", "Search Item / Cat:");
             lblProdSearch.ForeColor = ColTextMuted;
             txtProductSearch.BackColor = ColInputBg;
             txtProductSearch.ForeColor = ColTextDark;
@@ -2999,6 +3197,7 @@ namespace EnvanterSayimApp
             btnViewList.Text = T("☰ Dümdüz Liste", "☰ Flat List");
             btnViewGrid.Text = T("⊞ Kare Kare", "⊞ Square Grid");
 
+            if (categoryFilterBar != null) categoryFilterBar.BackColor = ColBg;
             mainCardsPanel.BackColor = ColBg;
 
             ApplyLaptopPanelThemeAndLanguage();
@@ -3291,6 +3490,7 @@ namespace EnvanterSayimApp
             {
                 sidebarPanel.Visible = false;
                 contentHeaderPanel.Visible = false;
+                if (categoryFilterBar != null) categoryFilterBar.Visible = false;
                 mainCardsPanel.Visible = false;
                 comparePanel.Visible = isCompare;
                 laptopInventoryPanel.Visible = !isCompare;
@@ -3303,6 +3503,7 @@ namespace EnvanterSayimApp
             laptopInventoryPanel.Visible = false;
             comparePanel.Visible = isCompare;
             contentHeaderPanel.Visible = !isCompare;
+            if (categoryFilterBar != null) categoryFilterBar.Visible = !isCompare;
             mainCardsPanel.Visible = !isCompare;
             sidebarPanel.Visible = (activeTab == "rooms");
 
@@ -4126,6 +4327,31 @@ namespace EnvanterSayimApp
             });
             cmbCompareStatus.SelectedIndex = (prevStatusIdx >= 0 && prevStatusIdx < 5) ? prevStatusIdx : 0;
 
+            bool showCat = !IsLaptopMode;
+            lblCmpCategory.Visible = showCat;
+            cmbCompareCategory.Visible = showCat;
+            int searchX = IsLaptopMode ? 672 : 832;
+            lblCmpSearch.Location = new Point(searchX, 48);
+            txtCompareSearch.Location = new Point(searchX, 68);
+            txtCompareSearch.Width = Math.Max(120, compareTopBar.Width - searchX - 16);
+
+            if (showCat)
+            {
+                string prevCat = cmbCompareCategory.SelectedIndex > 0 ? (cmbCompareCategory.SelectedItem as string) : null;
+                cmbCompareCategory.Items.Clear();
+                cmbCompareCategory.Items.Add(T("Tüm Kategoriler", "All Categories"));
+                var usedCats = (store.Products ?? new List<ProductItem>())
+                    .Select(p => AppHelper.GetProductCategory(p))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(c => AppHelper.GetCategorySortOrder(c))
+                    .ThenBy(c => c, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach (var c in usedCats)
+                    cmbCompareCategory.Items.Add(AppHelper.LocalizeCategory(c, IsEN));
+                int foundIdx = prevCat != null ? cmbCompareCategory.Items.IndexOf(prevCat) : 0;
+                cmbCompareCategory.SelectedIndex = foundIdx >= 0 ? foundIdx : 0;
+            }
+
             lblCompareNotice.Visible = pageCount < 2;
             lblCompareNotice.Text = T(
                 "Bilgi: Şu an 1 envanter sayfası bulunuyor. İki farklı ayı karşılaştırmak için yukarıdaki '+ Yeni Sayfa Ekle' butonuyla yeni bir sayfa oluşturabilirsiniz.",
@@ -4169,6 +4395,8 @@ namespace EnvanterSayimApp
             }
 
             dgvCompare.Columns["ColProduct"].HeaderText = IsLaptopMode ? T("Laptop Modeli", "Laptop Model") : T("Ürün Adı", "Product Name");
+            dgvCompare.Columns["ColCategory"].Visible = !IsLaptopMode;
+            dgvCompare.Columns["ColCategory"].HeaderText = T("Kategori", "Category");
             dgvCompare.Columns["ColQty1"].HeaderText = IsEN ? $"{p1Name} Qty" : $"{p1Name} Miktarı";
             dgvCompare.Columns["ColQty2"].HeaderText = IsEN ? $"{p2Name} Qty" : $"{p2Name} Miktarı";
             dgvCompare.Columns["ColDiff"].HeaderText = T("Fark (+/-)", "Diff (+/-)");
@@ -4204,11 +4432,19 @@ namespace EnvanterSayimApp
             else if (cmbCompareStatus.SelectedIndex == 3) statusFilter = "new";
             else if (cmbCompareStatus.SelectedIndex == 4) statusFilter = "same";
 
+            string catFilterDisp = (!IsLaptopMode && cmbCompareCategory != null && cmbCompareCategory.SelectedIndex > 0)
+                ? (cmbCompareCategory.SelectedItem as string ?? "")
+                : "";
+
             var filtered = allRows.Where(x =>
                 (statusFilter == "all" || x.StatusCode == statusFilter) &&
+                (string.IsNullOrEmpty(catFilterDisp) ||
+                 AppHelper.LocalizeCategory(x.Category, IsEN).Equals(catFilterDisp, StringComparison.OrdinalIgnoreCase)) &&
                 (string.IsNullOrEmpty(q) ||
                  x.ProductName.ToLowerInvariant().Contains(q) ||
-                 L(x.ProductName).ToLowerInvariant().Contains(q))
+                 L(x.ProductName).ToLowerInvariant().Contains(q) ||
+                 (x.Category ?? "").ToLowerInvariant().Contains(q) ||
+                 AppHelper.LocalizeCategory(x.Category, IsEN).ToLowerInvariant().Contains(q))
             ).ToList();
 
             lastComparisonRows = filtered;
@@ -4221,6 +4457,7 @@ namespace EnvanterSayimApp
 
                 int rowIdx = dgvCompare.Rows.Add(
                     L(item.ProductName),
+                    AppHelper.LocalizeCategory(item.Category, IsEN),
                     item.Qty1,
                     item.Qty2,
                     diffText,
@@ -4441,6 +4678,204 @@ namespace EnvanterSayimApp
         // =====================================================================
         // MAIN CARDS AREA
         // =====================================================================
+        private void RenderCategoryFilterBar(List<Tuple<string, int, int>> catStats, bool showQty)
+        {
+            if (categoryFilterBar == null) return;
+            categoryFilterBar.SuspendLayout();
+            foreach (Control c in categoryFilterBar.Controls) c.Dispose();
+            categoryFilterBar.Controls.Clear();
+
+            if (IsLaptopMode)
+            {
+                categoryFilterBar.Visible = false;
+                categoryFilterBar.ResumeLayout();
+                return;
+            }
+
+            // Seçili kategori artık bu görünümde yoksa sıfırla
+            if (!string.IsNullOrEmpty(selectedCategoryFilter) &&
+                !catStats.Any(x => x.Item1.Equals(selectedCategoryFilter, StringComparison.OrdinalIgnoreCase)))
+            {
+                selectedCategoryFilter = "";
+            }
+
+            int totalItems = catStats.Sum(x => x.Item2);
+            int totalQty = catStats.Sum(x => x.Item3);
+
+            Func<string, string, bool, Button> makeChip = (catKey, label, active) =>
+            {
+                Button btn = new Button
+                {
+                    Text = label,
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    MinimumSize = new Size(0, 30),
+                    Padding = new Padding(10, 0, 10, 0),
+                    Margin = new Padding(0, 0, 8, 0),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = active ? ColPrimary : ColCard,
+                    ForeColor = active ? ColPrimaryFore : ColTextDark,
+                    Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                    Cursor = Cursors.Hand
+                };
+                btn.FlatAppearance.BorderSize = 1;
+                btn.FlatAppearance.BorderColor = active ? ColPrimary : ColBorder;
+                btn.Click += (s, e) =>
+                {
+                    selectedCategoryFilter = catKey;
+                    RenderMainCards();
+                };
+                return btn;
+            };
+
+            string allLabel = showQty
+                ? (IsEN ? $"All ({totalItems} • {totalQty} Qty)" : $"Tümü ({totalItems} • {totalQty} Adet)")
+                : (IsEN ? $"All ({totalItems})" : $"Tümü ({totalItems})");
+            categoryFilterBar.Controls.Add(makeChip("", allLabel, string.IsNullOrEmpty(selectedCategoryFilter)));
+
+            foreach (var cs in catStats)
+            {
+                string disp = AppHelper.LocalizeCategory(cs.Item1, IsEN);
+                string chipText = showQty
+                    ? (IsEN ? $"{disp} ({cs.Item2} • {cs.Item3})" : $"{disp} ({cs.Item2} • {cs.Item3} Adet)")
+                    : $"{disp} ({cs.Item2})";
+                bool active = !string.IsNullOrEmpty(selectedCategoryFilter) &&
+                    cs.Item1.Equals(selectedCategoryFilter, StringComparison.OrdinalIgnoreCase);
+                categoryFilterBar.Controls.Add(makeChip(cs.Item1, chipText, active));
+            }
+
+            categoryFilterBar.Visible = true;
+            categoryFilterBar.ResumeLayout();
+        }
+
+        private Panel CreateCategorySectionHeader(string category, int varietyCount, int totalQty, int width)
+        {
+            Panel hdr = new Panel
+            {
+                Tag = "cat-header",
+                Size = new Size(width, 34),
+                BackColor = ColPrimarySoft,
+                Margin = new Padding(2, 10, 2, 4)
+            };
+            hdr.Paint += (s, e) =>
+            {
+                using (SolidBrush bar = new SolidBrush(ColPrimary))
+                    e.Graphics.FillRectangle(bar, 0, 0, 4, hdr.Height);
+                using (Pen p = new Pen(ColBorder, 1))
+                    e.Graphics.DrawRectangle(p, 0, 0, hdr.Width - 1, hdr.Height - 1);
+            };
+
+            string catDisp = AppHelper.LocalizeCategory(category, IsEN).ToUpperInvariant();
+            Label lblTitle = new Label
+            {
+                Text = catDisp,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = ColTextDark,
+                Location = new Point(14, 7),
+                AutoSize = true
+            };
+
+            string statsTxt = IsEN
+                ? $"{varietyCount} Items  •  Total: {totalQty}"
+                : $"{varietyCount} Çeşit  •  Toplam: {totalQty} Adet";
+            Label lblStats = new Label
+            {
+                Text = statsTxt,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = ColSecondary,
+                AutoSize = true,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            hdr.Controls.Add(lblTitle);
+            hdr.Controls.Add(lblStats);
+            lblStats.Location = new Point(Math.Max(180, width - lblStats.PreferredWidth - 14), 8);
+            hdr.Resize += (s, e) =>
+            {
+                lblStats.Location = new Point(Math.Max(180, hdr.Width - lblStats.PreferredWidth - 14), 8);
+            };
+            return hdr;
+        }
+
+        private Panel CreateSummaryCategoryKpiStrip(List<Tuple<string, int, int>> catStats, int width)
+        {
+            FlowLayoutPanel strip = new FlowLayoutPanel
+            {
+                Tag = "cat-header",
+                Size = new Size(width, 76),
+                BackColor = ColBg,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoScroll = true,
+                Margin = new Padding(2, 2, 2, 6),
+                Padding = new Padding(0)
+            };
+
+            foreach (var cs in catStats)
+            {
+                bool active = !string.IsNullOrEmpty(selectedCategoryFilter) &&
+                    cs.Item1.Equals(selectedCategoryFilter, StringComparison.OrdinalIgnoreCase);
+
+                Panel box = new Panel
+                {
+                    Size = new Size(176, 66),
+                    BackColor = active ? ColPrimary : ColCard,
+                    Margin = new Padding(0, 0, 10, 0),
+                    Cursor = Cursors.Hand
+                };
+                box.Paint += (s, e) =>
+                {
+                    using (Pen p = new Pen(active ? ColPrimary : ColBorder, active ? 2 : 1))
+                        e.Graphics.DrawRectangle(p, 0, 0, box.Width - 1, box.Height - 1);
+                };
+
+                Label lblCat = new Label
+                {
+                    Text = AppHelper.LocalizeCategory(cs.Item1, IsEN).ToUpperInvariant(),
+                    Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+                    ForeColor = active ? ColPrimaryFore : ColTextMuted,
+                    Location = new Point(12, 8),
+                    Size = new Size(152, 16),
+                    AutoEllipsis = true,
+                    Cursor = Cursors.Hand
+                };
+
+                Label lblVal = new Label
+                {
+                    Text = IsEN ? $"{cs.Item3} Qty" : $"{cs.Item3} Adet",
+                    Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+                    ForeColor = active ? ColPrimaryFore : ColTextDark,
+                    Location = new Point(12, 24),
+                    AutoSize = true,
+                    Cursor = Cursors.Hand
+                };
+
+                Label lblSub = new Label
+                {
+                    Text = IsEN ? $"{cs.Item2} items" : $"{cs.Item2} çeşit",
+                    Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                    ForeColor = active ? ColPrimaryFore : ColSecondary,
+                    Location = new Point(112, 31),
+                    AutoSize = true,
+                    Cursor = Cursors.Hand
+                };
+
+                string targetCat = cs.Item1;
+                EventHandler onClick = (s, e) =>
+                {
+                    selectedCategoryFilter = (selectedCategoryFilter.Equals(targetCat, StringComparison.OrdinalIgnoreCase)) ? "" : targetCat;
+                    RenderMainCards();
+                };
+                box.Click += onClick;
+                lblCat.Click += onClick;
+                lblVal.Click += onClick;
+                lblSub.Click += onClick;
+
+                box.Controls.AddRange(new Control[] { lblCat, lblVal, lblSub });
+                strip.Controls.Add(box);
+            }
+            return strip;
+        }
+
         private void RenderMainCards()
         {
             mainCardsPanel.SuspendLayout();
@@ -4452,6 +4887,7 @@ namespace EnvanterSayimApp
             mainCardsPanel.WrapContents = !isList;
 
             string query = (txtProductSearch.Text ?? "").Trim().ToLowerInvariant();
+            int fullWidth = Math.Max(520, mainCardsPanel.ClientSize.Width - 28);
 
             if (activeTab == "rooms")
             {
@@ -4463,6 +4899,7 @@ namespace EnvanterSayimApp
                     btnEditRoom.Visible = false;
                     btnDeleteRoom.Visible = false;
                     btnPrimaryAction.Visible = false;
+                    RenderCategoryFilterBar(new List<Tuple<string, int, int>>(), false);
                     mainCardsPanel.ResumeLayout();
                     return;
                 }
@@ -4474,39 +4911,70 @@ namespace EnvanterSayimApp
 
                 UpdateCurrentRoomHeaderStats(room);
 
-                var roomProducts = room.Items
+                var allRoomProducts = room.Items
                     .Select(entry => new
                     {
                         Product = store.CurrentProducts.FirstOrDefault(p => p.Id == entry.ProductId),
                         Entry = entry
                     })
-                    .Where(x => x.Product != null && (
-                        x.Product.Name.ToLowerInvariant().Contains(query) ||
-                        L(x.Product.Name).ToLowerInvariant().Contains(query) ||
-                        (IsLaptopMode && x.Entry.Serials != null && x.Entry.Serials.Any(sr =>
-                            (sr.SerialNo ?? "").ToLowerInvariant().Contains(query) ||
-                            L(sr.Status ?? "").ToLowerInvariant().Contains(query)))
-                    ))
+                    .Where(x => x.Product != null)
+                    .Select(x => new
+                    {
+                        x.Product,
+                        x.Entry,
+                        Category = AppHelper.GetProductCategory(x.Product)
+                    })
+                    .ToList();
+
+                var catStats = allRoomProducts
+                    .GroupBy(x => x.Category, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => Tuple.Create(g.First().Category, g.Count(), g.Sum(i => i.Entry.Quantity)))
+                    .OrderBy(t => AppHelper.GetCategorySortOrder(t.Item1))
+                    .ThenBy(t => t.Item1, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                RenderCategoryFilterBar(catStats, false);
+
+                var roomProducts = allRoomProducts
+                    .Where(x =>
+                        (string.IsNullOrEmpty(selectedCategoryFilter) ||
+                         x.Category.Equals(selectedCategoryFilter, StringComparison.OrdinalIgnoreCase)) &&
+                        (string.IsNullOrEmpty(query) ||
+                         x.Product.Name.ToLowerInvariant().Contains(query) ||
+                         L(x.Product.Name).ToLowerInvariant().Contains(query) ||
+                         x.Category.ToLowerInvariant().Contains(query) ||
+                         AppHelper.LocalizeCategory(x.Category, IsEN).ToLowerInvariant().Contains(query)))
+                    .OrderBy(x => AppHelper.GetCategorySortOrder(x.Category))
+                    .ThenBy(x => x.Category, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => L(x.Product.Name), StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 if (roomProducts.Count == 0)
                 {
                     mainCardsPanel.Controls.Add(CreateEmptyStatePanel(
-                        IsLaptopMode ? T("Bu Odada Laptop Bulunamadı", "No Laptops Found in This Room") : T("Bu Odada Ürün Bulunamadı", "No Items Found in This Room"),
-                        IsLaptopMode
-                            ? T("Sağ üstteki '+ Odaya Laptop Ekle' butonuna tıklayarak laptop ekleyebilirsiniz.", "Click '+ Add Laptop to Room' at the top right to add laptops.")
-                            : T("Sağ üstteki '+ Odaya Ürün Ekle' butonuna tıklayarak ürün ekleyebilirsiniz.", "Click '+ Add Item to Room' at the top right to add products.")
+                        T("Bu Odada Ürün Bulunamadı", "No Items Found in This Room"),
+                        T("Sağ üstteki '+ Odaya Ürün Ekle' butonuna tıklayarak ürün ekleyebilirsiniz.", "Click '+ Add Item to Room' at the top right to add products.")
                     ));
                 }
                 else
                 {
-                    int listWidth = Math.Max(520, mainCardsPanel.ClientSize.Width - 28);
-                    foreach (var item in roomProducts)
+                    var groups = roomProducts.GroupBy(x => x.Category, StringComparer.OrdinalIgnoreCase).ToList();
+                    foreach (var grp in groups)
                     {
-                        Control card = isList
-                            ? CreateRoomProductListCard(room, item.Product, item.Entry.Quantity, listWidth)
-                            : CreateRoomProductGridCard(room, item.Product, item.Entry.Quantity);
-                        mainCardsPanel.Controls.Add(card);
+                        var grpItems = grp.ToList();
+                        Panel hdr = CreateCategorySectionHeader(grpItems[0].Category, grpItems.Count, grpItems.Sum(i => i.Entry.Quantity), fullWidth);
+                        mainCardsPanel.Controls.Add(hdr);
+                        if (!isList) mainCardsPanel.SetFlowBreak(hdr, true);
+
+                        Control lastCard = null;
+                        foreach (var item in grpItems)
+                        {
+                            Control card = isList
+                                ? CreateRoomProductListCard(room, item.Product, item.Entry.Quantity, fullWidth)
+                                : CreateRoomProductGridCard(room, item.Product, item.Entry.Quantity);
+                            mainCardsPanel.Controls.Add(card);
+                            lastCard = card;
+                        }
+                        if (!isList && lastCard != null) mainCardsPanel.SetFlowBreak(lastCard, true);
                     }
                 }
             }
@@ -4515,31 +4983,61 @@ namespace EnvanterSayimApp
                 btnEditRoom.Visible = false;
                 btnDeleteRoom.Visible = false;
                 btnPrimaryAction.Visible = true;
-                btnPrimaryAction.Text = IsLaptopMode ? T("+ Yeni Laptop Modeli", "+ New Laptop Model") : T("+ Havuza Ürün Ekle", "+ New Catalog Item");
+                btnPrimaryAction.Text = T("+ Havuza Ürün Ekle", "+ New Catalog Item");
 
-                lblContentTitle.Text = IsLaptopMode
-                    ? T("Laptop Envanteri — Model Havuzu", "Laptop Inventory — Model Pool")
-                    : T("Genel Ürün Havuzu (Katalog)", "Global Product Pool (Catalog)");
-                lblContentStats.Text = IsLaptopMode
-                    ? (IsEN ? $"Total {store.CurrentProducts.Count} Registered Laptop Models" : $"Toplam {store.CurrentProducts.Count} Kayıtlı Laptop Modeli")
-                    : (IsEN ? $"Total {store.CurrentProducts.Count} Registered Products" : $"Toplam {store.CurrentProducts.Count} Kayıtlı Ürün Çeşidi");
+                lblContentTitle.Text = T("Genel Ürün Havuzu (Katalog)", "Global Product Pool (Catalog)");
+                lblContentStats.Text = IsEN
+                    ? $"Total {store.CurrentProducts.Count} Registered Products"
+                    : $"Toplam {store.CurrentProducts.Count} Kayıtlı Ürün Çeşidi";
 
-                var products = store.CurrentProducts
-                    .Where(p =>
-                        p.Name.ToLowerInvariant().Contains(query) ||
-                        L(p.Name).ToLowerInvariant().Contains(query) ||
-                        (IsLaptopMode && store.CurrentRooms.Any(r => r.GetSerials(p.Id).Any(sr =>
-                            (sr.SerialNo ?? "").ToLowerInvariant().Contains(query) ||
-                            L(sr.Status ?? "").ToLowerInvariant().Contains(query)))))
+                var allProds = store.CurrentProducts
+                    .Select(p => new
+                    {
+                        Product = p,
+                        Category = AppHelper.GetProductCategory(p),
+                        TotalQty = store.CurrentRooms.Sum(r => r.GetQuantity(p.Id))
+                    })
                     .ToList();
 
-                int listWidth = Math.Max(520, mainCardsPanel.ClientSize.Width - 28);
-                foreach (var prod in products)
+                var catStats = allProds
+                    .GroupBy(x => x.Category, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => Tuple.Create(g.First().Category, g.Count(), g.Sum(i => i.TotalQty)))
+                    .OrderBy(t => AppHelper.GetCategorySortOrder(t.Item1))
+                    .ThenBy(t => t.Item1, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                RenderCategoryFilterBar(catStats, false);
+
+                var products = allProds
+                    .Where(x =>
+                        (string.IsNullOrEmpty(selectedCategoryFilter) ||
+                         x.Category.Equals(selectedCategoryFilter, StringComparison.OrdinalIgnoreCase)) &&
+                        (string.IsNullOrEmpty(query) ||
+                         x.Product.Name.ToLowerInvariant().Contains(query) ||
+                         L(x.Product.Name).ToLowerInvariant().Contains(query) ||
+                         x.Category.ToLowerInvariant().Contains(query) ||
+                         AppHelper.LocalizeCategory(x.Category, IsEN).ToLowerInvariant().Contains(query)))
+                    .OrderBy(x => AppHelper.GetCategorySortOrder(x.Category))
+                    .ThenBy(x => x.Category, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => L(x.Product.Name), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                foreach (var grp in products.GroupBy(x => x.Category, StringComparer.OrdinalIgnoreCase))
                 {
-                    Control card = isList
-                        ? CreateCatalogSummaryCardList(prod, listWidth, true)
-                        : CreateCatalogSummaryCardGrid(prod, true);
-                    mainCardsPanel.Controls.Add(card);
+                    var grpItems = grp.ToList();
+                    Panel hdr = CreateCategorySectionHeader(grpItems[0].Category, grpItems.Count, grpItems.Sum(i => i.TotalQty), fullWidth);
+                    mainCardsPanel.Controls.Add(hdr);
+                    if (!isList) mainCardsPanel.SetFlowBreak(hdr, true);
+
+                    Control lastCard = null;
+                    foreach (var item in grpItems)
+                    {
+                        Control card = isList
+                            ? CreateCatalogSummaryCardList(item.Product, fullWidth, true)
+                            : CreateCatalogSummaryCardGrid(item.Product, true);
+                        mainCardsPanel.Controls.Add(card);
+                        lastCard = card;
+                    }
+                    if (!isList && lastCard != null) mainCardsPanel.SetFlowBreak(lastCard, true);
                 }
             }
             else if (activeTab == "summary")
@@ -4549,38 +5047,66 @@ namespace EnvanterSayimApp
                 btnPrimaryAction.Visible = false;
 
                 int totalSayim = store.CurrentRooms.Sum(r => r.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity));
-                if (IsLaptopMode)
-                {
-                    int totalSerials = store.CurrentRooms.Sum(r => r.Items.Where(i => store.CurrentProducts.Any(p => p.Id == i.ProductId)).Sum(i => i.Serials != null ? i.Serials.Count : 0));
-                    lblContentTitle.Text = T("Laptop Envanteri — Özet & Seri No Dağılımı", "Laptop Inventory — Summary & Serial Breakdown");
-                    lblContentStats.Text = IsEN
-                        ? $"{store.CurrentRooms.Count} Rooms  •  {store.CurrentProducts.Count} Laptop Models  •  Total: {totalSayim}  •  Registered Serials: {totalSerials}"
-                        : $"{store.CurrentRooms.Count} Oda  •  {store.CurrentProducts.Count} Laptop Modeli  •  Toplam: {totalSayim} Adet  •  Kayıtlı Seri No: {totalSerials}";
-                }
-                else
-                {
-                    lblContentTitle.Text = T("Genel Özet & Oda Dağılım Raporu", "Global Summary & Room Breakdown");
-                    lblContentStats.Text = IsEN
-                        ? $"{store.CurrentRooms.Count} Rooms  •  {store.CurrentProducts.Count} Products  •  Grand Total: {totalSayim}"
-                        : $"{store.CurrentRooms.Count} Oda  •  {store.CurrentProducts.Count} Ürün Çeşidi  •  Genel Toplam: {totalSayim} Adet";
-                }
+                lblContentTitle.Text = T("Genel Özet & Kategori / Oda Dağılım Raporu", "Global Summary & Category / Room Breakdown");
+                lblContentStats.Text = IsEN
+                    ? $"{store.CurrentRooms.Count} Rooms  •  {store.CurrentProducts.Count} Products  •  Grand Total: {totalSayim}"
+                    : $"{store.CurrentRooms.Count} Oda  •  {store.CurrentProducts.Count} Ürün Çeşidi  •  Genel Toplam: {totalSayim} Adet";
 
-                var products = store.CurrentProducts
-                    .Where(p =>
-                        p.Name.ToLowerInvariant().Contains(query) ||
-                        L(p.Name).ToLowerInvariant().Contains(query) ||
-                        (IsLaptopMode && store.CurrentRooms.Any(r => r.GetSerials(p.Id).Any(sr =>
-                            (sr.SerialNo ?? "").ToLowerInvariant().Contains(query) ||
-                            L(sr.Status ?? "").ToLowerInvariant().Contains(query)))))
+                var allProds = store.CurrentProducts
+                    .Select(p => new
+                    {
+                        Product = p,
+                        Category = AppHelper.GetProductCategory(p),
+                        TotalQty = store.CurrentRooms.Sum(r => r.GetQuantity(p.Id))
+                    })
                     .ToList();
 
-                int listWidth = Math.Max(520, mainCardsPanel.ClientSize.Width - 28);
-                foreach (var prod in products)
+                var catStats = allProds
+                    .GroupBy(x => x.Category, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => Tuple.Create(g.First().Category, g.Count(), g.Sum(i => i.TotalQty)))
+                    .OrderBy(t => AppHelper.GetCategorySortOrder(t.Item1))
+                    .ThenBy(t => t.Item1, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                RenderCategoryFilterBar(catStats, true);
+
+                if (catStats.Count > 0)
                 {
-                    Control card = isList
-                        ? CreateCatalogSummaryCardList(prod, listWidth, false)
-                        : CreateCatalogSummaryCardGrid(prod, false);
-                    mainCardsPanel.Controls.Add(card);
+                    Panel kpiStrip = CreateSummaryCategoryKpiStrip(catStats, fullWidth);
+                    mainCardsPanel.Controls.Add(kpiStrip);
+                    if (!isList) mainCardsPanel.SetFlowBreak(kpiStrip, true);
+                }
+
+                var products = allProds
+                    .Where(x =>
+                        (string.IsNullOrEmpty(selectedCategoryFilter) ||
+                         x.Category.Equals(selectedCategoryFilter, StringComparison.OrdinalIgnoreCase)) &&
+                        (string.IsNullOrEmpty(query) ||
+                         x.Product.Name.ToLowerInvariant().Contains(query) ||
+                         L(x.Product.Name).ToLowerInvariant().Contains(query) ||
+                         x.Category.ToLowerInvariant().Contains(query) ||
+                         AppHelper.LocalizeCategory(x.Category, IsEN).ToLowerInvariant().Contains(query)))
+                    .OrderBy(x => AppHelper.GetCategorySortOrder(x.Category))
+                    .ThenBy(x => x.Category, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => L(x.Product.Name), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                foreach (var grp in products.GroupBy(x => x.Category, StringComparer.OrdinalIgnoreCase))
+                {
+                    var grpItems = grp.ToList();
+                    Panel hdr = CreateCategorySectionHeader(grpItems[0].Category, grpItems.Count, grpItems.Sum(i => i.TotalQty), fullWidth);
+                    mainCardsPanel.Controls.Add(hdr);
+                    if (!isList) mainCardsPanel.SetFlowBreak(hdr, true);
+
+                    Control lastCard = null;
+                    foreach (var item in grpItems)
+                    {
+                        Control card = isList
+                            ? CreateCatalogSummaryCardList(item.Product, fullWidth, false)
+                            : CreateCatalogSummaryCardGrid(item.Product, false);
+                        mainCardsPanel.Controls.Add(card);
+                        lastCard = card;
+                    }
+                    if (!isList && lastCard != null) mainCardsPanel.SetFlowBreak(lastCard, true);
                 }
             }
 
@@ -4612,11 +5138,11 @@ namespace EnvanterSayimApp
 
         private void AdjustListCardWidths()
         {
-            if (store.ViewMode != "list") return;
             int targetWidth = Math.Max(520, mainCardsPanel.ClientSize.Width - 28);
             foreach (Control c in mainCardsPanel.Controls)
             {
-                if (c.Tag as string == "list-card")
+                string tag = c.Tag as string;
+                if (tag == "cat-header" || (store.ViewMode == "list" && tag == "list-card"))
                 {
                     c.Width = targetWidth;
                 }
@@ -4659,7 +5185,23 @@ namespace EnvanterSayimApp
             };
             card.Controls.Add(lblName);
 
+            int nextBtnX = 84;
             int btnY = 42;
+            if (!isLaptop)
+            {
+                Label lblCatPill = new Label
+                {
+                    Text = AppHelper.LocalizeCategory(AppHelper.GetProductCategory(product), IsEN),
+                    Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
+                    ForeColor = ColSecondary,
+                    BackColor = ColPrimarySoft,
+                    AutoSize = true,
+                    Padding = new Padding(6, 3, 6, 3),
+                    Location = new Point(nextBtnX, btnY + 3)
+                };
+                card.Controls.Add(lblCatPill);
+                nextBtnX += lblCatPill.PreferredWidth + 10;
+            }
             if (isLaptop && serialCount > 0)
             {
                 string preview = string.Join("  |  ", serials.Take(4).Select((sr, i) => $"#{i + 1} {sr.SerialNo} ({L(sr.Status)})"));
@@ -4677,8 +5219,6 @@ namespace EnvanterSayimApp
                 card.Controls.Add(lblSerialPreview);
                 btnY = 58;
             }
-
-            int nextBtnX = 84;
 
             if (isLaptop)
             {
@@ -4755,7 +5295,7 @@ namespace EnvanterSayimApp
 
             Panel card = new Panel
             {
-                Size = new Size(220, isLaptop ? 304 : 272),
+                Size = new Size(220, isLaptop ? 304 : 292),
                 BackColor = ColCard,
                 Margin = new Padding(6)
             };
@@ -4773,13 +5313,28 @@ namespace EnvanterSayimApp
                 Text = L(product.Name),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = ColTextDark,
-                Location = new Point(10, 155),
-                Size = new Size(200, 24),
+                Location = new Point(10, 154),
+                Size = new Size(200, 22),
                 AutoEllipsis = true
             };
             card.Controls.Add(lblName);
 
             int actionRowY = 184;
+            if (!isLaptop)
+            {
+                Label lblCat = new Label
+                {
+                    Text = AppHelper.LocalizeCategory(AppHelper.GetProductCategory(product), IsEN),
+                    Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
+                    ForeColor = ColSecondary,
+                    BackColor = ColPrimarySoft,
+                    AutoSize = true,
+                    Padding = new Padding(6, 2, 6, 2),
+                    Location = new Point(10, 178)
+                };
+                card.Controls.Add(lblCat);
+                actionRowY = 204;
+            }
 
             if (isLaptop)
             {
@@ -5032,10 +5587,11 @@ namespace EnvanterSayimApp
                 ? T("Oda Dağılımı: ", "Rooms: ") + string.Join("  |  ", roomsBreakdown)
                 : T("Henüz hiçbir odada sayılmadı (0)", "Not counted in any room (0)");
 
+            string catBadge = isLaptop ? "" : $"  •  [{AppHelper.LocalizeCategory(AppHelper.GetProductCategory(prod), IsEN)}]";
             Label lblName = new Label
             {
-                Text = L(prod.Name),
-                Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+                Text = L(prod.Name) + catBadge,
+                Font = new Font("Segoe UI", 11.2f, FontStyle.Bold),
                 ForeColor = ColTextDark,
                 Location = new Point(84, 12),
                 Size = new Size(Math.Max(160, width - 410), 24),
@@ -5161,10 +5717,25 @@ namespace EnvanterSayimApp
                 Text = L(prod.Name),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = ColTextDark,
-                Location = new Point(10, 162),
-                Size = new Size(198, 38),
+                Location = new Point(10, 158),
+                Size = new Size(198, 22),
                 AutoEllipsis = true
             };
+
+            if (!IsLaptopMode)
+            {
+                Label lblCat = new Label
+                {
+                    Text = AppHelper.LocalizeCategory(AppHelper.GetProductCategory(prod), IsEN),
+                    Font = new Font("Segoe UI", 7.6f, FontStyle.Bold),
+                    ForeColor = ColSecondary,
+                    BackColor = ColPrimarySoft,
+                    AutoSize = true,
+                    Padding = new Padding(5, 1, 5, 1),
+                    Location = new Point(10, 181)
+                };
+                card.Controls.Add(lblCat);
+            }
 
             Label lblTotal = new Label
             {
@@ -5173,7 +5744,7 @@ namespace EnvanterSayimApp
                     : (IsEN ? $"Grand Total: {totalCount}" : $"Genel Toplam: {totalCount} Adet"),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = ColSecondary,
-                Location = new Point(10, 202),
+                Location = new Point(10, 203),
                 AutoSize = true
             };
 
@@ -5436,7 +6007,7 @@ namespace EnvanterSayimApp
                 dlg.Text = existingProduct == null
                     ? (IsLaptopMode ? T("Laptop Havuzuna Yeni Model Ekle", "Add New Laptop Model") : T("Havuza Yeni Ürün Tanımla", "Add New Product"))
                     : (IsLaptopMode ? T("Laptop Modeli ve Fotoğrafını Düzenle", "Edit Laptop Model & Photo") : T("Ürün Adı ve Fotoğrafını Düzenle", "Edit Product Name & Photo"));
-                dlg.Size = new Size(460, 360);
+                dlg.Size = new Size(460, 420);
                 dlg.StartPosition = FormStartPosition.CenterParent;
                 dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dlg.MaximizeBox = false;
@@ -5447,15 +6018,40 @@ namespace EnvanterSayimApp
                 dlg.HandleCreated += (s, e) => AppHelper.ApplyWindowTitleBarTheme(dlg, store.DarkMode);
 
                 string tempPhotoBase64 = existingProduct != null ? existingProduct.PhotoBase64 : null;
+                bool userPickedCatManually = existingProduct != null;
 
-                Label lblName = new Label { Text = T("Ürün Adı *", "Product Name *"), Location = new Point(20, 18), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-                TextBox txtName = new TextBox { Location = new Point(20, 42), Width = 400, BackColor = ColInputBg, ForeColor = ColTextDark, BorderStyle = BorderStyle.FixedSingle, Text = existingProduct != null ? L(existingProduct.Name) : "" };
+                Label lblName = new Label { Text = T("Ürün Adı *", "Product Name *"), Location = new Point(20, 16), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+                TextBox txtName = new TextBox { Location = new Point(20, 38), Width = 400, BackColor = ColInputBg, ForeColor = ColTextDark, BorderStyle = BorderStyle.FixedSingle, Text = existingProduct != null ? L(existingProduct.Name) : "" };
 
-                Label lblPhoto = new Label { Text = T("Ürün Fotoğrafı", "Product Photo"), Location = new Point(20, 84), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+                Label lblCat = new Label { Text = T("Kategori (Seçin veya yeni yazın)", "Category (Pick or type custom)"), Location = new Point(20, 74), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+                ComboBox cmbCat = new ComboBox
+                {
+                    Location = new Point(20, 96),
+                    Width = 400,
+                    DropDownStyle = ComboBoxStyle.DropDown,
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = ColInputBg,
+                    ForeColor = ColTextDark,
+                    Font = new Font("Segoe UI", 9.5f)
+                };
+                foreach (var c in AppHelper.GetAllCategoryChoices(store))
+                    cmbCat.Items.Add(AppHelper.LocalizeCategory(c, IsEN));
+                cmbCat.Text = existingProduct != null
+                    ? AppHelper.LocalizeCategory(AppHelper.GetProductCategory(existingProduct), IsEN)
+                    : AppHelper.LocalizeCategory("Diğer", IsEN);
+                cmbCat.SelectionChangeCommitted += (s, e) => { userPickedCatManually = true; };
+                cmbCat.KeyPress += (s, e) => { userPickedCatManually = true; };
+                txtName.TextChanged += (s, e) =>
+                {
+                    if (!userPickedCatManually)
+                        cmbCat.Text = AppHelper.LocalizeCategory(AppHelper.InferCategory(txtName.Text), IsEN);
+                };
+
+                Label lblPhoto = new Label { Text = T("Ürün Fotoğrafı", "Product Photo"), Location = new Point(20, 136), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
 
                 PictureBox picPreview = new PictureBox
                 {
-                    Location = new Point(20, 110),
+                    Location = new Point(20, 160),
                     Size = new Size(125, 125),
                     BackColor = Color.White,
                     SizeMode = PictureBoxSizeMode.Zoom,
@@ -5471,7 +6067,7 @@ namespace EnvanterSayimApp
                 Button btnPickPhoto = new Button
                 {
                     Text = T("Bilgisayardan Fotoğraf Seç...", "Choose Photo from PC..."),
-                    Location = new Point(160, 110),
+                    Location = new Point(160, 160),
                     Size = new Size(260, 38),
                     BackColor = ColPrimarySoft,
                     ForeColor = ColTextDark,
@@ -5484,7 +6080,7 @@ namespace EnvanterSayimApp
                 Button btnClearPhoto = new Button
                 {
                     Text = T("Fotoğrafı Kaldır", "Remove Photo"),
-                    Location = new Point(160, 156),
+                    Location = new Point(160, 206),
                     Size = new Size(140, 32),
                     BackColor = ColSurfaceAlt,
                     ForeColor = ColTextMuted,
@@ -5527,7 +6123,7 @@ namespace EnvanterSayimApp
                 Button btnSave = new Button
                 {
                     Text = T("Kaydet", "Save"),
-                    Location = new Point(300, 260),
+                    Location = new Point(300, 316),
                     Size = new Size(120, 40),
                     BackColor = ColPrimary,
                     ForeColor = ColPrimaryFore,
@@ -5541,10 +6137,12 @@ namespace EnvanterSayimApp
                 {
                     string name = txtName.Text.Trim();
                     if (string.IsNullOrEmpty(name)) return;
+                    string chosenCat = AppHelper.NormalizeCategory(cmbCat.Text, name);
 
                     if (existingProduct != null)
                     {
                         existingProduct.Name = name;
+                        existingProduct.Category = chosenCat;
                         existingProduct.PhotoBase64 = tempPhotoBase64;
                         AppHelper.ClearImageCache(existingProduct.Id);
                     }
@@ -5568,6 +6166,7 @@ namespace EnvanterSayimApp
                         {
                             Id = (addToLaptop ? "lp_" : "p_") + DateTime.Now.Ticks,
                             Name = name,
+                            Category = chosenCat,
                             PhotoBase64 = tempPhotoBase64
                         });
 
@@ -5585,7 +6184,7 @@ namespace EnvanterSayimApp
                     dlg.DialogResult = DialogResult.OK;
                 };
 
-                dlg.Controls.AddRange(new Control[] { lblName, txtName, lblPhoto, picPreview, btnPickPhoto, btnClearPhoto, btnSave });
+                dlg.Controls.AddRange(new Control[] { lblName, txtName, lblCat, cmbCat, lblPhoto, picPreview, btnPickPhoto, btnClearPhoto, btnSave });
                 dlg.AcceptButton = btnSave;
                 dlg.ShowDialog(this);
             }
@@ -6410,8 +7009,11 @@ namespace EnvanterSayimApp
         private readonly RoomData currentRoom;
 
         private TextBox txtSearch;
+        private ComboBox cmbFilterCategory;
         private SmoothFlowPanel existingProductsPanel;
         private TextBox txtNewName;
+        private ComboBox cmbNewCategory;
+        private bool newCatEditedManually = false;
         private NumericUpDown numNewQty;
         private PictureBox picNewPreview;
         private string newPhotoBase64 = null;
@@ -6481,7 +7083,7 @@ namespace EnvanterSayimApp
             txtSearch = new TextBox
             {
                 Location = new Point(105, 43),
-                Size = new Size(535, 28),
+                Size = new Size(345, 28),
                 BackColor = ColBg,
                 ForeColor = ColTextDark,
                 BorderStyle = BorderStyle.FixedSingle,
@@ -6493,6 +7095,27 @@ namespace EnvanterSayimApp
                     txtNewName.Text = txtSearch.Text.Trim();
                 RenderExistingProductsList();
             };
+
+            cmbFilterCategory = new ComboBox
+            {
+                Location = new Point(460, 43),
+                Size = new Size(180, 28),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = ColBg,
+                ForeColor = ColTextDark,
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold)
+            };
+            cmbFilterCategory.Items.Add(T("Tüm Kategoriler", "All Categories"));
+            foreach (var c in store.CurrentProducts.Select(p => AppHelper.GetProductCategory(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(c => AppHelper.GetCategorySortOrder(c))
+                .ThenBy(c => c, StringComparer.OrdinalIgnoreCase))
+            {
+                cmbFilterCategory.Items.Add(AppHelper.LocalizeCategory(c, IsEN));
+            }
+            cmbFilterCategory.SelectedIndex = 0;
+            cmbFilterCategory.SelectedIndexChanged += (s, e) => RenderExistingProductsList();
 
             existingProductsPanel = new SmoothFlowPanel
             {
@@ -6522,13 +7145,35 @@ namespace EnvanterSayimApp
             };
 
             Label lblNewName = new Label { Text = isLap ? T("Yeni Laptop Model Adı *", "New Laptop Model *") : T("Yeni Ürün Adı *", "New Product Name *"), Location = new Point(14, 42), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            txtNewName = new TextBox { Location = new Point(14, 64), Size = new Size(340, 28), BackColor = ColBg, ForeColor = ColTextDark, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f) };
+            txtNewName = new TextBox { Location = new Point(14, 64), Size = new Size(210, 28), BackColor = ColBg, ForeColor = ColTextDark, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f) };
 
-            Label lblNewQty = new Label { Text = T("Başlangıç Adedi", "Initial Qty"), Location = new Point(370, 42), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            Label lblNewCat = new Label { Text = T("Kategori", "Category"), Location = new Point(234, 42), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            cmbNewCategory = new ComboBox
+            {
+                Location = new Point(234, 64),
+                Size = new Size(150, 28),
+                DropDownStyle = ComboBoxStyle.DropDown,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = ColBg,
+                ForeColor = ColTextDark,
+                Font = new Font("Segoe UI", 9.2f)
+            };
+            foreach (var c in AppHelper.GetAllCategoryChoices(store))
+                cmbNewCategory.Items.Add(AppHelper.LocalizeCategory(c, IsEN));
+            cmbNewCategory.Text = AppHelper.LocalizeCategory("Diğer", IsEN);
+            cmbNewCategory.SelectionChangeCommitted += (s, e) => { newCatEditedManually = true; };
+            cmbNewCategory.KeyPress += (s, e) => { newCatEditedManually = true; };
+            txtNewName.TextChanged += (s, e) =>
+            {
+                if (!newCatEditedManually)
+                    cmbNewCategory.Text = AppHelper.LocalizeCategory(AppHelper.InferCategory(txtNewName.Text), IsEN);
+            };
+
+            Label lblNewQty = new Label { Text = T("Adet", "Qty"), Location = new Point(394, 42), AutoSize = true, ForeColor = ColTextDark, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             numNewQty = new NumericUpDown
             {
-                Location = new Point(370, 64),
-                Size = new Size(110, 28),
+                Location = new Point(394, 64),
+                Size = new Size(92, 28),
                 Minimum = 0,
                 Maximum = 100000,
                 Value = 1,
@@ -6599,11 +7244,11 @@ namespace EnvanterSayimApp
 
             newProdBox.Controls.AddRange(new Control[]
             {
-                lblNewTitle, lblNewName, txtNewName, lblNewQty, numNewQty,
+                lblNewTitle, lblNewName, txtNewName, lblNewCat, cmbNewCategory, lblNewQty, numNewQty,
                 picNewPreview, btnPickPhoto, btnCreateAndAdd
             });
 
-            this.Controls.AddRange(new Control[] { lblHeader, lblSearch, txtSearch, existingProductsPanel, newProdBox });
+            this.Controls.AddRange(new Control[] { lblHeader, lblSearch, txtSearch, cmbFilterCategory, existingProductsPanel, newProdBox });
         }
 
         private void RenderExistingProductsList()
@@ -6613,8 +7258,25 @@ namespace EnvanterSayimApp
             existingProductsPanel.Controls.Clear();
 
             string q = (txtSearch.Text ?? "").Trim().ToLowerInvariant();
+            string catFilt = (cmbFilterCategory != null && cmbFilterCategory.SelectedIndex > 0)
+                ? (cmbFilterCategory.SelectedItem as string ?? "")
+                : "";
             var matched = store.CurrentProducts
-                .Where(p => p.Name.ToLowerInvariant().Contains(q) || L(p.Name).ToLowerInvariant().Contains(q))
+                .Where(p =>
+                {
+                    string cat = AppHelper.GetProductCategory(p);
+                    string catDisp = AppHelper.LocalizeCategory(cat, IsEN);
+                    if (!string.IsNullOrEmpty(catFilt) && !catDisp.Equals(catFilt, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    return string.IsNullOrEmpty(q) ||
+                        p.Name.ToLowerInvariant().Contains(q) ||
+                        L(p.Name).ToLowerInvariant().Contains(q) ||
+                        cat.ToLowerInvariant().Contains(q) ||
+                        catDisp.ToLowerInvariant().Contains(q);
+                })
+                .OrderBy(p => AppHelper.GetCategorySortOrder(AppHelper.GetProductCategory(p)))
+                .ThenBy(p => AppHelper.GetProductCategory(p), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => L(p.Name), StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             foreach (var prod in matched)
@@ -6651,11 +7313,11 @@ namespace EnvanterSayimApp
 
                 Label lblName = new Label
                 {
-                    Text = L(prod.Name),
+                    Text = L(prod.Name) + $"  [{AppHelper.LocalizeCategory(AppHelper.GetProductCategory(prod), IsEN)}]",
                     Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                     ForeColor = ColTextDark,
                     Location = new Point(68, 10),
-                    Size = new Size(340, 22),
+                    Size = new Size(365, 22),
                     AutoEllipsis = true
                 };
 
@@ -6722,6 +7384,7 @@ namespace EnvanterSayimApp
                 {
                     Id = (store.IsLaptopMode ? "lp_" : "p_") + DateTime.Now.Ticks,
                     Name = name,
+                    Category = AppHelper.NormalizeCategory(cmbNewCategory != null ? cmbNewCategory.Text : "", name),
                     PhotoBase64 = newPhotoBase64
                 };
                 store.CurrentProducts.Insert(0, newProd);

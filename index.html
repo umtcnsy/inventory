@@ -263,6 +263,7 @@
         </div>
       </div>
 
+      <div id="roomCategoryBar" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
       <div id="roomProductsContainer"></div>
     </section>
 
@@ -296,6 +297,7 @@
         </div>
       </div>
 
+      <div id="catalogCategoryBar" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
       <div id="catalogContainer"></div>
     </section>
 
@@ -333,6 +335,8 @@
         </div>
       </div>
 
+      <div id="summaryCategoryKpiGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+      <div id="summaryCategoryBar" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
       <div id="summaryContainer"></div>
     </section>
 
@@ -365,11 +369,14 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-          <div class="relative sm:col-span-8">
+          <div class="relative sm:col-span-6">
             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input id="compareSearchInput" type="text" oninput="renderComparisonTable()" placeholder="Karşılaştırmada ürün ara..." class="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
+            <input id="compareSearchInput" type="text" oninput="renderComparisonTable()" placeholder="Karşılaştırmada ürün veya kategori ara..." class="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
           </div>
-          <div class="sm:col-span-4">
+          <div id="compareCategoryFilterWrap" class="sm:col-span-3">
+            <select id="compareCategoryFilter" onchange="renderComparisonTable()" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm font-bold focus:outline-none"></select>
+          </div>
+          <div class="sm:col-span-3">
             <select id="compareStatusFilter" onchange="renderComparisonTable()" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm font-bold focus:outline-none"></select>
           </div>
         </div>
@@ -394,6 +401,7 @@
             <thead>
               <tr class="bg-slate-100 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200">
                 <th id="thCompareProduct" class="py-3 px-4">Ürün Adı</th>
+                <th id="thCompareCategory" class="py-3 px-3 text-center">Kategori</th>
                 <th id="thCompareQty1" class="py-3 px-3 text-center">1. Ay Miktarı</th>
                 <th id="thCompareQty2" class="py-3 px-3 text-center">2. Ay Miktarı</th>
                 <th id="thCompareDiff" class="py-3 px-3 text-center">Fark (+/-)</th>
@@ -694,13 +702,16 @@
         </button>
       </div>
 
-      <div class="p-4 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-700 shrink-0">
-        <div class="relative">
-          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-          <input id="pickerSearchInput" type="text" oninput="renderProductPickerList()" placeholder="Ürün adı yazın..." class="w-full pl-10 pr-9 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
-          <button id="clearPickerSearchBtn" onclick="clearPickerSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 p-1">
-            <i data-lucide="x-circle" class="w-4 h-4"></i>
-          </button>
+      <div class="p-4 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-700 shrink-0 space-y-2">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="pickerSearchInput" type="text" oninput="renderProductPickerList()" placeholder="Ürün veya kategori adı yazın..." class="w-full pl-10 pr-9 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
+            <button id="clearPickerSearchBtn" onclick="clearPickerSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 p-1">
+              <i data-lucide="x-circle" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <select id="pickerCategoryFilter" onchange="renderProductPickerList()" class="px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-xs sm:text-sm font-bold focus:outline-none"></select>
         </div>
       </div>
 
@@ -716,8 +727,9 @@
         <div class="bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-3">
           <h4 id="lblCreateNewInRoom" class="text-sm font-bold text-slate-900 dark:text-white">Listede Yok mu? Yeni Ürün Oluştur & Ekle</h4>
           <form onsubmit="createAndAddProductToRoom(event)" class="space-y-3">
-            <div>
-              <input id="newRoomProductName" type="text" required placeholder="Yeni ürün adı..." class="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="newRoomProductName" type="text" required oninput="onNewRoomProdNameInput()" placeholder="Yeni ürün adı..." class="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
+              <input id="newRoomProductCategory" list="productCategorySuggestions" type="text" oninput="newRoomCatManual=true" placeholder="Kategori (Kulaklık, Klavye, Mouse...)" class="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
             </div>
 
             <div class="flex items-center gap-3">
@@ -762,8 +774,13 @@
         </button>
       </div>
       <form onsubmit="saveCatalogProductForm(event)" class="space-y-4">
-        <div>
-          <input id="catalogProductNameInput" type="text" required placeholder="Örn: dell laptop" class="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
+        <div class="space-y-2.5">
+          <input id="catalogProductNameInput" type="text" required oninput="onCatalogProdNameInput()" placeholder="Örn: HyperX kulaklık" class="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
+          <div>
+            <label id="lblCatalogCatInput" class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Kategori (Seçin veya yeni yazın)</label>
+            <input id="catalogProductCategoryInput" list="productCategorySuggestions" type="text" oninput="catalogCatManual=true" placeholder="Kulaklık, Klavye, Mouse, Monitör..." class="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none" />
+            <datalist id="productCategorySuggestions"></datalist>
+          </div>
         </div>
 
         <div class="flex items-center gap-4">
@@ -1151,6 +1168,210 @@
       syncProductNameSnapshotsForBucket(inventoryBuckets.laptop);
     }
 
+    // =========================================================================
+    // GENEL ENVANTER KATEGORİ SİSTEMİ (KULAKLIK, KLAVYE, MOUSE, MONİTÖR...)
+    // =========================================================================
+    const DEFAULT_CATEGORIES = [
+      'Kulaklık',
+      'Klavye',
+      'Mouse',
+      'Monitör',
+      'Kablo & Aksesuar',
+      'Ses & Görüntü',
+      'Yazıcı & Ofis',
+      'Ağ & Network',
+      'Diğer'
+    ];
+    let selectedCategoryFilter = '';
+    let newRoomCatManual = false;
+    let catalogCatManual = false;
+
+    function normTrAscii(str) {
+      return String(str || '').trim().toLowerCase()
+        .replace(/ı/g, 'i').replace(/İ/g, 'i')
+        .replace(/ğ/g, 'g').replace(/ü/g, 'u')
+        .replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c');
+    }
+
+    function inferCategoryJS(productName) {
+      const s = normTrAscii(productName);
+      if (!s) return 'Diğer';
+      if (s.includes('klavye') || s.includes('keyboard') || s.includes('keycap') || s.includes('numpad')) return 'Klavye';
+      if (s.includes('mouse') || s.includes('fare') || s.includes('trackpad') || s.includes('touchpad')) return 'Mouse';
+      if (s.includes('kulak') || s.includes('headset') || s.includes('headphone') || s.includes('earphone') ||
+          s.includes('earbud') || s.includes('airpod') || s.includes('mikrofon') || s === 'mic' ||
+          s === 'tuf' || s.includes(' tuf') || s.startsWith('tuf ')) return 'Kulaklık';
+      if (s.includes('monitor') || s.includes('ekran') || s.includes('display') || s.includes('projek') || s === 'tv' || s.endsWith(' tv')) return 'Monitör';
+      if (s.includes('kablo') || s.includes('cable') || s.includes('hdmi') || s.includes('usb') ||
+          s.includes('type-c') || s.includes('adaptor') || s.includes('adapter') || s.includes('sarj') ||
+          s.includes('charger') || s.includes('dock') || s.includes('dongle') || s.includes('hub') ||
+          s.includes('priz') || s.includes('uzatma') || s.includes('stand') || s.includes('canta') || s.includes('bag')) return 'Kablo & Aksesuar';
+      if (s.includes('kamera') || s.includes('webcam') || s.includes('camera') || s.includes('hoparlor') || s.includes('speaker')) return 'Ses & Görüntü';
+      if (s.includes('yazici') || s.includes('printer') || s.includes('tarayici') || s.includes('scanner') || s.includes('toner') || s.includes('kartus')) return 'Yazıcı & Ofis';
+      if (s.includes('router') || s.includes('modem') || s.includes('switch') || s.includes('access point') || s.includes('ethernet') || s.includes('wifi') || s.includes('wi-fi')) return 'Ağ & Network';
+      return 'Diğer';
+    }
+
+    function normalizeCategoryJS(rawCat, productName) {
+      const t = String(rawCat || '').trim();
+      if (!t) return inferCategoryJS(productName);
+      const s = normTrAscii(t);
+      if (['kulaklik', 'headset', 'headsets', 'headphone', 'headphones'].includes(s)) return 'Kulaklık';
+      if (['klavye', 'keyboard', 'keyboards'].includes(s)) return 'Klavye';
+      if (['mouse', 'mice', 'fare'].includes(s)) return 'Mouse';
+      if (['monitor', 'monitors'].includes(s)) return 'Monitör';
+      if (['kablo & aksesuar', 'kablo', 'aksesuar', 'cable & accessory', 'cables & accessories', 'cables', 'accessories'].includes(s)) return 'Kablo & Aksesuar';
+      if (['ses & goruntu', 'audio & video'].includes(s)) return 'Ses & Görüntü';
+      if (['yazici & ofis', 'printer & office', 'yazici', 'printer'].includes(s)) return 'Yazıcı & Ofis';
+      if (['ag & network', 'network', 'ag'].includes(s)) return 'Ağ & Network';
+      if (['diger', 'other', 'genel', 'general'].includes(s)) return 'Diğer';
+      return t;
+    }
+
+    function getProductCategoryJS(prod) {
+      if (!prod) return 'Diğer';
+      return normalizeCategoryJS(prod.category, prod.name);
+    }
+
+    function localizeCategoryJS(cat) {
+      const c = String(cat || '').trim() || 'Diğer';
+      if (!isEN()) return c;
+      const map = {
+        'Kulaklık': 'Headset',
+        'Klavye': 'Keyboard',
+        'Mouse': 'Mouse',
+        'Monitör': 'Monitor',
+        'Kablo & Aksesuar': 'Cable & Accessory',
+        'Ses & Görüntü': 'Audio & Video',
+        'Yazıcı & Ofis': 'Printer & Office',
+        'Ağ & Network': 'Network',
+        'Diğer': 'Other'
+      };
+      return map[c] || c;
+    }
+
+    function getCategorySortOrderJS(cat) {
+      const idx = DEFAULT_CATEGORIES.findIndex(x => x.toLowerCase() === String(cat || '').toLowerCase());
+      if (idx === DEFAULT_CATEGORIES.length - 1) return 999;
+      return idx >= 0 ? idx : 100;
+    }
+
+    function getAllCategoryChoicesJS() {
+      const list = [...DEFAULT_CATEGORIES];
+      (inventoryBuckets.general.products || []).forEach(p => {
+        const c = getProductCategoryJS(p);
+        if (!list.some(x => x.toLowerCase() === c.toLowerCase())) {
+          list.splice(list.length - 1, 0, c);
+        }
+      });
+      return list;
+    }
+
+    function ensureProductCategoriesJS() {
+      let changed = false;
+      (inventoryBuckets.general.products || []).forEach(p => {
+        if (!p) return;
+        const norm = normalizeCategoryJS(p.category, p.name);
+        if (p.category !== norm) {
+          p.category = norm;
+          changed = true;
+        }
+      });
+      return changed;
+    }
+
+    function refreshCategoryDatalistJS() {
+      const dl = document.getElementById('productCategorySuggestions');
+      if (!dl) return;
+      dl.innerHTML = getAllCategoryChoicesJS().map(c => `<option value="${escapeHtml(localizeCategoryJS(c))}"></option>`).join('');
+    }
+
+    function onNewRoomProdNameInput() {
+      if (newRoomCatManual) return;
+      const val = document.getElementById('newRoomProductName')?.value || '';
+      const catEl = document.getElementById('newRoomProductCategory');
+      if (catEl) catEl.value = localizeCategoryJS(inferCategoryJS(val));
+    }
+
+    function onCatalogProdNameInput() {
+      if (catalogCatManual) return;
+      const val = document.getElementById('catalogProductNameInput')?.value || '';
+      const catEl = document.getElementById('catalogProductCategoryInput');
+      if (catEl) catEl.value = localizeCategoryJS(inferCategoryJS(val));
+    }
+
+    function setCategoryFilterJS(cat) {
+      selectedCategoryFilter = (selectedCategoryFilter.toLowerCase() === String(cat || '').toLowerCase()) ? '' : (cat || '');
+      if (state.activeTab === 'rooms' && state.currentRoomId) renderRoomProducts();
+      else if (state.activeTab === 'catalog') renderCatalog();
+      else if (state.activeTab === 'summary') renderSummary();
+    }
+
+    function buildCategoryStatsJS(itemsList, getQtyFn) {
+      const map = new Map();
+      (itemsList || []).forEach(it => {
+        const cat = getProductCategoryJS(it);
+        const key = cat.toLowerCase();
+        if (!map.has(key)) map.set(key, { cat, count: 0, totalQty: 0 });
+        const g = map.get(key);
+        g.count += 1;
+        g.totalQty += Number(getQtyFn(it)) || 0;
+      });
+      return [...map.values()].sort((a, b) =>
+        (getCategorySortOrderJS(a.cat) - getCategorySortOrderJS(b.cat)) || a.cat.localeCompare(b.cat)
+      );
+    }
+
+    function renderCategoryFilterBarJS(containerId, catStats, showQty) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (isLaptopMode() || !catStats || catStats.length === 0) {
+        el.innerHTML = '';
+        el.classList.add('hidden');
+        return;
+      }
+      el.classList.remove('hidden');
+      if (selectedCategoryFilter && !catStats.some(x => x.cat.toLowerCase() === selectedCategoryFilter.toLowerCase())) {
+        selectedCategoryFilter = '';
+      }
+      const totalItems = catStats.reduce((s, x) => s + x.count, 0);
+      const totalQty = catStats.reduce((s, x) => s + x.totalQty, 0);
+      const allActive = !selectedCategoryFilter;
+      const allText = showQty
+        ? (isEN() ? `All (${totalItems} • ${totalQty})` : `Tümü (${totalItems} • ${totalQty} Adet)`)
+        : (isEN() ? `All (${totalItems})` : `Tümü (${totalItems})`);
+
+      const chipCls = (act) => act
+        ? 'btn-primary shadow-xs'
+        : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:opacity-85';
+
+      el.innerHTML = `
+        <button type="button" onclick="setCategoryFilterJS('')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${chipCls(allActive)}">${escapeHtml(allText)}</button>
+        ${catStats.map(cs => {
+          const active = selectedCategoryFilter.toLowerCase() === cs.cat.toLowerCase();
+          const disp = localizeCategoryJS(cs.cat);
+          const lbl = showQty
+            ? (isEN() ? `${disp} (${cs.count} • ${cs.totalQty})` : `${disp} (${cs.count} • ${cs.totalQty} Adet)`)
+            : `${disp} (${cs.count})`;
+          const safeArg = cs.cat.replace(/'/g, "\\'");
+          return `<button type="button" onclick="setCategoryFilterJS('${safeArg}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${chipCls(active)}">${escapeHtml(lbl)}</button>`;
+        }).join('')}
+      `;
+    }
+
+    function renderCategorySectionHeaderHTML(cat, varietyCount, totalQty) {
+      const disp = localizeCategoryJS(cat).toUpperCase();
+      const statsTxt = isEN()
+        ? `${varietyCount} Items • Total: ${totalQty}`
+        : `${varietyCount} Çeşit • Toplam: ${totalQty} Adet`;
+      return `
+        <div class="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl badge-primary border border-slate-200/80 dark:border-slate-700">
+          <span class="text-xs font-extrabold tracking-wide">${escapeHtml(disp)}</span>
+          <span class="text-[11px] font-bold text-theme-secondary">${escapeHtml(statsTxt)}</span>
+        </div>
+      `;
+    }
+
     function syncActivePageRooms() {
       ['general', 'laptop'].forEach(key => {
         const b = inventoryBuckets[key];
@@ -1414,6 +1635,7 @@
         changed = true;
       }
       if (migrateLaptopTableJS()) changed = true;
+      if (ensureProductCategoriesJS()) changed = true;
       syncProductNameSnapshots();
       return changed;
     }
@@ -1694,6 +1916,7 @@
       laptopTable.pages = [];
       laptopTable.records = convertRoomsToLaptopRecordsJS(seeded.laptop.rooms, seeded.laptop.products);
       state.laptopSeparated = true;
+      ensureProductCategoriesJS();
       ensureCurrentMonthPage(true);
       inventoryBuckets.general.currentRoomId = inventoryBuckets.general.rooms[0]?.id || null;
       inventoryBuckets.laptop.currentRoomId = inventoryBuckets.laptop.rooms[0]?.id || null;
@@ -1993,14 +2216,18 @@
       document.getElementById('lblAddProdModalSub').textContent = lap
         ? T('Laptop havuzundaki modellerden seçin veya yeni laptop modeli tanımlayın.', 'Select from existing laptop models or create a new one.')
         : T('Daha önce eklenen ürünlerden seçin veya yeni ürün tanımlayın.', 'Select from existing products or create a new one.');
-      document.getElementById('pickerSearchInput').placeholder = lap ? T('Laptop modeli yazın...', 'Type laptop model...') : T('Ürün adı yazın...', 'Type product name...');
+      document.getElementById('pickerSearchInput').placeholder = lap ? T('Laptop modeli yazın...', 'Type laptop model...') : T('Ürün veya kategori adı yazın...', 'Type product or category...');
       document.getElementById('lblRegisteredProds').textContent = lap ? T('Kayıtlı Laptop Modelleri', 'Registered Laptop Models') : T('Kayıtlı Ürünler', 'Registered Products');
       document.getElementById('lblCreateNewInRoom').textContent = lap ? T('Listede Yok mu? Yeni Laptop Modeli Oluştur & Ekle', 'Not in List? Create New Laptop Model & Add') : T('Listede Yok mu? Yeni Ürün Oluştur & Ekle', 'Not in List? Create New Product & Add');
       document.getElementById('newRoomProductName').placeholder = lap ? T('Örn: Dell Latitude 5540, MacBook Pro...', 'e.g. Dell Latitude 5540, MacBook Pro...') : T('Yeni ürün adı...', 'New product name...');
+      document.getElementById('newRoomProductCategory').placeholder = T('Kategori (Kulaklık, Klavye, Mouse...)', 'Category (Headset, Keyboard, Mouse...)');
       document.getElementById('newRoomPhotoLabel').textContent = T('Fotoğraf Çek / Seç', 'Take / Pick Photo');
       document.getElementById('lblCreateAndAddBtn').textContent = lap ? T('Yeni Laptop Modelini Oluştur ve Ekle', 'Create Laptop Model & Add to Room') : T('Yeni Ürünü Oluştur ve Odaya Ekle', 'Create Product & Add to Room');
       document.getElementById('catalogProductNameInput').placeholder = lap ? T('Örn: Dell Latitude 5540', 'e.g. Dell Latitude 5540') : T('Örn: Kablosuz Mouse', 'e.g. Wireless Mouse');
+      document.getElementById('lblCatalogCatInput').textContent = T('Kategori (Seçin veya yeni yazın)', 'Category (Pick or type custom)');
+      document.getElementById('catalogProductCategoryInput').placeholder = T('Kulaklık, Klavye, Mouse, Monitör...', 'Headset, Keyboard, Mouse, Monitor...');
       document.getElementById('lblPickCatalogPhoto').textContent = T('Fotoğraf Çek / Yükle', 'Take / Upload Photo');
+      refreshCategoryDatalistJS();
 
       renderSettingsControls();
     }
@@ -2488,6 +2715,7 @@
                 key,
                 productId: prod ? prod.id : pid,
                 productName: name,
+                category: prod ? getProductCategoryJS(prod) : inferCategoryJS(name),
                 photo: prod ? prod.photo : null,
                 qty1: 0,
                 qty2: 0
@@ -2616,6 +2844,20 @@
       `;
       stSel.value = ['all', 'increase', 'decrease', 'new', 'same'].includes(prevSt) ? prevSt : 'all';
 
+      const catWrap = document.getElementById('compareCategoryFilterWrap');
+      const catSel = document.getElementById('compareCategoryFilter');
+      if (catWrap && catSel) {
+        catWrap.classList.toggle('hidden', isLap);
+        if (!isLap) {
+          const prevCat = catSel.value || 'all';
+          const cats = [...new Set((inventoryBuckets.general.products || []).map(p => getProductCategoryJS(p)))]
+            .sort((a, b) => (getCategorySortOrderJS(a) - getCategorySortOrderJS(b)) || a.localeCompare(b));
+          catSel.innerHTML = `<option value="all">${T('Kategori: Tümü', 'Category: All')}</option>` +
+            cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(localizeCategoryJS(c))}</option>`).join('');
+          catSel.value = cats.includes(prevCat) ? prevCat : 'all';
+        }
+      }
+
       document.getElementById('compareSinglePageNotice').classList.toggle('hidden', pagesList.length >= 2);
       renderComparisonTable();
     }
@@ -2644,6 +2886,11 @@
       const p2Name = getPageDisplayName(page2, isLap);
 
       document.getElementById('thCompareProduct').textContent = isLap ? T('Marka / Model', 'Brand / Model') : T('Ürün Adı', 'Product Name');
+      const thCat = document.getElementById('thCompareCategory');
+      if (thCat) {
+        thCat.textContent = T('Kategori', 'Category');
+        thCat.classList.toggle('hidden', isLap);
+      }
       document.getElementById('thCompareQty1').textContent = isEN() ? `${p1Name} Qty` : `${p1Name} Miktarı`;
       document.getElementById('thCompareQty2').textContent = isEN() ? `${p2Name} Qty` : `${p2Name} Miktarı`;
       document.getElementById('thCompareDiff').textContent = T('Fark (+/-)', 'Diff (+/-)');
@@ -2703,16 +2950,19 @@
 
       const q = (document.getElementById('compareSearchInput')?.value || '').trim().toLowerCase();
       const statusFilter = document.getElementById('compareStatusFilter')?.value || 'all';
+      const catFilter = (!isLap && document.getElementById('compareCategoryFilter')?.value) || 'all';
       const filtered = allRows.filter(x =>
         (statusFilter === 'all' || x.statusCode === statusFilter) &&
-        (!q || x.productName.toLowerCase().includes(q) || L(x.productName).toLowerCase().includes(q))
+        (isLap || catFilter === 'all' || String(x.category || '').toLowerCase() === catFilter.toLowerCase()) &&
+        (!q || x.productName.toLowerCase().includes(q) || L(x.productName).toLowerCase().includes(q) ||
+          (!isLap && (String(x.category || '').toLowerCase().includes(q) || localizeCategoryJS(x.category).toLowerCase().includes(q))))
       );
 
       lastComparisonRows = filtered;
       const tbody = document.getElementById('compareTableBody');
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-xs sm:text-sm">${T('Gösterilecek kayıt bulunamadı.', 'No matching items found.')}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${isLap ? 5 : 6}" class="py-8 text-center text-slate-400 text-xs sm:text-sm">${T('Gösterilecek kayıt bulunamadı.', 'No matching items found.')}</td></tr>`;
         return;
       }
 
@@ -2738,6 +2988,7 @@
                 <span>${escapeHtml(isLap ? item.productName : L(item.productName))}</span>
               </div>
             </td>
+            ${isLap ? '' : `<td class="py-3 px-3 text-center"><span class="inline-block px-2 py-0.5 rounded-md badge-primary border text-[11px] font-bold">${escapeHtml(localizeCategoryJS(item.category || 'Diğer'))}</span></td>`}
             <td class="py-3 px-3 text-center font-mono font-bold text-slate-700 dark:text-slate-200">${item.qty1}</td>
             <td class="py-3 px-3 text-center font-mono font-bold text-slate-700 dark:text-slate-200">${item.qty2}</td>
             <td class="py-3 px-3 text-center font-mono ${diffCls}">${diffText}</td>
@@ -2759,22 +3010,25 @@
       const p2Name = getPageDisplayName(page2, isLap);
       const dateStr = new Date().toISOString().slice(0, 10);
 
+      const header = isLap
+        ? [T('Marka / Model', 'Brand / Model'), isEN() ? `${p1Name} Qty` : `${p1Name} Miktarı`, isEN() ? `${p2Name} Qty` : `${p2Name} Miktarı`, T('Fark (+/-)', 'Diff (+/-)'), T('Durum', 'Status')]
+        : [T('Ürün Adı', 'Product Name'), T('Kategori', 'Category'), isEN() ? `${p1Name} Qty` : `${p1Name} Miktarı`, isEN() ? `${p2Name} Qty` : `${p2Name} Miktarı`, T('Fark (+/-)', 'Diff (+/-)'), T('Durum', 'Status')];
+
       const rows = [
-        [isLap ? T('Marka / Model', 'Brand / Model') : T('Ürün Adı', 'Product Name'), isEN() ? `${p1Name} Qty` : `${p1Name} Miktarı`, isEN() ? `${p2Name} Qty` : `${p2Name} Miktarı`, T('Fark (+/-)', 'Diff (+/-)'), T('Durum', 'Status')],
-        ...lastComparisonRows.map(it => [
-          isLap ? it.productName : L(it.productName),
-          it.qty1,
-          it.qty2,
-          it.diff > 0 ? `+${it.diff}` : String(it.diff),
-          getComparisonStatusLabel(it.statusCode)
-        ])
+        header,
+        ...lastComparisonRows.map(it => isLap
+          ? [it.productName, it.qty1, it.qty2, it.diff > 0 ? `+${it.diff}` : String(it.diff), getComparisonStatusLabel(it.statusCode)]
+          : [L(it.productName), localizeCategoryJS(it.category || 'Diğer'), it.qty1, it.qty2, it.diff > 0 ? `+${it.diff}` : String(it.diff), getComparisonStatusLabel(it.statusCode)]
+        )
       ];
 
       const filePrefix = isLap ? 'Laptop_Karsilastirma' : 'Karsilastirma';
       if (window.XLSX) {
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet(rows);
-        ws['!cols'] = [{ wch: 30 }, { wch: 24 }, { wch: 24 }, { wch: 14 }, { wch: 16 }];
+        ws['!cols'] = isLap
+          ? [{ wch: 30 }, { wch: 24 }, { wch: 24 }, { wch: 14 }, { wch: 16 }]
+          : [{ wch: 28 }, { wch: 18 }, { wch: 22 }, { wch: 22 }, { wch: 14 }, { wch: 16 }];
         XLSX.utils.book_append_sheet(wb, ws, T('Karsilastirma', 'Comparison'));
         const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
         const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2984,27 +3238,39 @@
       const query = (document.getElementById('roomProductSearchInput')?.value || '').trim().toLowerCase();
 
       const itemsObj = room.items || {};
-      const roomProducts = Object.keys(itemsObj)
+      const allRoomProducts = Object.keys(itemsObj)
         .map(pid => {
           const product = state.products.find(p => p.id === pid);
           if (!product) return null;
           const serials = getRoomProductSerials(room, pid);
           const isLaptop = isLaptopMode();
+          const category = getProductCategoryJS(product);
           return {
             ...product,
+            category,
             isLaptop,
             quantity: Number(itemsObj[pid]) || 0,
             serials
           };
         })
-        .filter(Boolean)
+        .filter(Boolean);
+
+      const catStats = buildCategoryStatsJS(allRoomProducts, x => x.quantity);
+      renderCategoryFilterBarJS('roomCategoryBar', catStats, false);
+
+      const roomProducts = allRoomProducts
         .filter(item =>
-          item.name.toLowerCase().includes(query) ||
-          L(item.name).toLowerCase().includes(query) ||
-          (item.isLaptop && item.serials.some(sr =>
-            (sr.serialNo || '').toLowerCase().includes(query) ||
-            L(sr.status || '').toLowerCase().includes(query)
-          ))
+          (!selectedCategoryFilter || item.category.toLowerCase() === selectedCategoryFilter.toLowerCase()) &&
+          (!query ||
+            item.name.toLowerCase().includes(query) ||
+            L(item.name).toLowerCase().includes(query) ||
+            item.category.toLowerCase().includes(query) ||
+            localizeCategoryJS(item.category).toLowerCase().includes(query))
+        )
+        .sort((a, b) =>
+          (getCategorySortOrderJS(a.category) - getCategorySortOrderJS(b.category)) ||
+          a.category.localeCompare(b.category) ||
+          L(a.name).localeCompare(L(b.name))
         );
 
       if (roomProducts.length === 0) {
@@ -3021,34 +3287,28 @@
         return;
       }
 
-      if (state.viewMode === 'list') {
-        container.className = 'space-y-2.5';
-        container.innerHTML = roomProducts.map(item => {
-          const sCount = item.serials.length;
-          const previewText = item.isLaptop && sCount > 0
-            ? item.serials.slice(0, 3).map((sr, idx) => `#${idx + 1} ${sr.serialNo} (${L(sr.status)})`).join(' | ')
-            : '';
+      const grouped = new Map();
+      roomProducts.forEach(it => {
+        const k = it.category.toLowerCase();
+        if (!grouped.has(k)) grouped.set(k, { cat: it.category, items: [] });
+        grouped.get(k).items.push(it);
+      });
 
+      const renderRoomCard = (item) => {
+        const catDisp = localizeCategoryJS(item.category);
+        if (state.viewMode === 'list') {
           return `
             <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 sm:p-3.5 shadow-xs flex items-center justify-between gap-3 transition">
               <div class="flex items-center gap-3 min-w-0 flex-1">
                 ${renderProductThumbnail(item, 'w-14 h-14 sm:w-16 sm:h-16 rounded-xl')}
                 <div class="min-w-0 flex-1">
-                  <h4 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base leading-snug break-words">${escapeHtml(L(item.name))}</h4>
-                  ${previewText
-                    ? `<p onclick="openSerialTableModal('${room.id}', '${item.id}')" class="text-[11px] font-bold text-theme-secondary truncate mt-0.5 cursor-pointer">📋 ${escapeHtml(previewText)}</p>`
-                    : ''
-                  }
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <h4 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base leading-snug break-words">${escapeHtml(L(item.name))}</h4>
+                    <span class="px-2 py-0.5 rounded-md badge-primary border text-[10px] font-extrabold">${escapeHtml(catDisp)}</span>
+                  </div>
                   <div class="flex flex-wrap items-center gap-2 mt-1.5">
-                    ${item.isLaptop
-                      ? `<button onclick="openSerialTableModal('${room.id}', '${item.id}')" class="px-2.5 py-1 rounded-lg ${sCount > 0 ? 'btn-secondary' : 'badge-primary border'} text-[11px] font-bold flex items-center gap-1 transition">
-                           <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
-                           <span>${sCount > 0 ? T(`Seri No Tablosu (${sCount})`, `Serial No Table (${sCount})`) : T('Seri No Tablosu', 'Serial No Table')}</span>
-                         </button>`
-                      : ''
-                    }
                     <button onclick="openEditCatalogProductModal('${item.id}')" class="text-[11px] font-medium text-slate-400 hover:text-slate-200 flex items-center gap-1">
-                      <i data-lucide="camera" class="w-3 h-3"></i> ${T('Düzenle', 'Edit')}
+                      <i data-lucide="pencil" class="w-3 h-3"></i> ${T('Düzenle', 'Edit')}
                     </button>
                     <button onclick="removeProductFromRoom('${room.id}', '${item.id}')" class="text-[11px] font-medium text-slate-400 hover:text-rose-400 flex items-center gap-1">
                       <i data-lucide="trash-2" class="w-3 h-3"></i> ${T('Kaldır', 'Remove')}
@@ -3076,65 +3336,66 @@
               </div>
             </div>
           `;
-        }).join('');
-      } else {
-        container.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4';
-        container.innerHTML = roomProducts.map(item => {
-          const sCount = item.serials.length;
-          return `
-            <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between transition">
-              <div class="relative aspect-square bg-white border-b border-slate-100 dark:border-slate-700 overflow-hidden group p-2">
-                ${item.photo
-                  ? `<img src="${item.photo}" onclick="openLightbox('${item.id}')" class="w-full h-full object-contain cursor-zoom-in group-hover:scale-105 transition duration-300" alt="${escapeHtml(item.name)}" />`
-                  : `<div onclick="openEditCatalogProductModal('${item.id}')" class="w-full h-full flex flex-col items-center justify-center text-slate-400 cursor-pointer p-4 text-center">
-                       <i data-lucide="image-plus" class="w-10 h-10 mb-1.5"></i>
-                       <span class="text-[11px] font-medium">${T('Fotoğraf Ekle', 'Add Photo')}</span>
-                     </div>`
-                }
-                <div class="absolute top-2 right-2 flex items-center gap-1">
-                  <button onclick="openEditCatalogProductModal('${item.id}')" class="p-1.5 rounded-lg bg-slate-900/75 text-white shadow-sm">
-                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                  </button>
-                  <button onclick="removeProductFromRoom('${room.id}', '${item.id}')" class="p-1.5 rounded-lg bg-slate-900/75 hover:bg-rose-600 text-white shadow-sm">
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                  </button>
-                </div>
-              </div>
-
-              <div class="p-3 flex-1 flex flex-col justify-between gap-2">
-                <div>
-                  <h4 class="font-bold text-slate-900 dark:text-white text-xs sm:text-sm leading-snug line-clamp-1">${escapeHtml(L(item.name))}</h4>
-                  ${item.isLaptop
-                    ? `<button onclick="openSerialTableModal('${room.id}', '${item.id}')" class="mt-1.5 w-full py-1.5 px-2 rounded-lg ${sCount > 0 ? 'btn-secondary' : 'badge-primary border'} text-[11px] font-bold flex items-center justify-center gap-1 transition">
-                         <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
-                         <span class="truncate">${sCount > 0 ? T(`Seri No Tablosu (${sCount})`, `Serial Table (${sCount})`) : T('Seri No Tablosu', 'Serial Table')}</span>
-                       </button>`
-                    : ''
-                  }
-                </div>
-
-                <div class="flex items-center justify-between gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700">
-                  <button type="button" onclick="adjustRoomItemQty('${room.id}', '${item.id}', -1)" class="w-9 h-9 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold shadow-xs flex items-center justify-center shrink-0">
-                    <i data-lucide="minus" class="w-4 h-4"></i>
-                  </button>
-                  <input
-                    id="qty-input-${room.id}-${item.id}"
-                    type="number"
-                    min="0"
-                    value="${item.quantity}"
-                    onfocus="this.select()"
-                    oninput="setRoomItemQty('${room.id}', '${item.id}', this.value)"
-                    class="w-full min-w-0 h-9 text-center font-extrabold text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none"
-                  />
-                  <button type="button" onclick="adjustRoomItemQty('${room.id}', '${item.id}', 1)" class="w-9 h-9 rounded-lg btn-primary active:scale-95 font-bold shadow-xs flex items-center justify-center shrink-0">
-                    <i data-lucide="plus" class="w-4 h-4"></i>
-                  </button>
-                </div>
+        }
+        return `
+          <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between transition">
+            <div class="relative aspect-square bg-white border-b border-slate-100 dark:border-slate-700 overflow-hidden group p-2">
+              ${item.photo
+                ? `<img src="${item.photo}" onclick="openLightbox('${item.id}')" class="w-full h-full object-contain cursor-zoom-in group-hover:scale-105 transition duration-300" alt="${escapeHtml(item.name)}" />`
+                : `<div onclick="openEditCatalogProductModal('${item.id}')" class="w-full h-full flex flex-col items-center justify-center text-slate-400 cursor-pointer p-4 text-center">
+                     <i data-lucide="image-plus" class="w-10 h-10 mb-1.5"></i>
+                     <span class="text-[11px] font-medium">${T('Fotoğraf Ekle', 'Add Photo')}</span>
+                   </div>`
+              }
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-bold">${escapeHtml(catDisp)}</span>
+              <div class="absolute top-2 right-2 flex items-center gap-1">
+                <button onclick="openEditCatalogProductModal('${item.id}')" class="p-1.5 rounded-lg bg-slate-900/75 text-white shadow-sm">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="removeProductFromRoom('${room.id}', '${item.id}')" class="p-1.5 rounded-lg bg-slate-900/75 hover:bg-rose-600 text-white shadow-sm">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
               </div>
             </div>
-          `;
-        }).join('');
-      }
+
+            <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+              <div>
+                <h4 class="font-bold text-slate-900 dark:text-white text-xs sm:text-sm leading-snug line-clamp-1">${escapeHtml(L(item.name))}</h4>
+              </div>
+
+              <div class="flex items-center justify-between gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700">
+                <button type="button" onclick="adjustRoomItemQty('${room.id}', '${item.id}', -1)" class="w-9 h-9 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold shadow-xs flex items-center justify-center shrink-0">
+                  <i data-lucide="minus" class="w-4 h-4"></i>
+                </button>
+                <input
+                  id="qty-input-${room.id}-${item.id}"
+                  type="number"
+                  min="0"
+                  value="${item.quantity}"
+                  onfocus="this.select()"
+                  oninput="setRoomItemQty('${room.id}', '${item.id}', this.value)"
+                  class="w-full min-w-0 h-9 text-center font-extrabold text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none"
+                />
+                <button type="button" onclick="adjustRoomItemQty('${room.id}', '${item.id}', 1)" class="w-9 h-9 rounded-lg btn-primary active:scale-95 font-bold shadow-xs flex items-center justify-center shrink-0">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
+      const innerCls = state.viewMode === 'list' ? 'space-y-2.5' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4';
+      container.className = 'space-y-4';
+      container.innerHTML = [...grouped.values()].map(g => {
+        const grpTotal = g.items.reduce((s, it) => s + it.quantity, 0);
+        return `
+          <div class="space-y-2.5">
+            ${renderCategorySectionHeaderHTML(g.cat, g.items.length, grpTotal)}
+            <div class="${innerCls}">${g.items.map(renderRoomCard).join('')}</div>
+          </div>
+        `;
+      }).join('');
 
       lucide.createIcons();
     }
@@ -3353,8 +3614,20 @@
       if (!state.currentRoomId) return;
       document.getElementById('pickerSearchInput').value = '';
       document.getElementById('newRoomProductName').value = '';
+      document.getElementById('newRoomProductCategory').value = '';
+      newRoomCatManual = false;
       document.getElementById('newRoomProductQty').value = '1';
       clearNewRoomPhoto();
+      refreshCategoryDatalistJS();
+
+      const catSel = document.getElementById('pickerCategoryFilter');
+      if (catSel) {
+        const cats = [...new Set(state.products.map(p => getProductCategoryJS(p)))]
+          .sort((a, b) => (getCategorySortOrderJS(a) - getCategorySortOrderJS(b)) || a.localeCompare(b));
+        catSel.innerHTML = `<option value="all">${T('Tüm Kategoriler', 'All Categories')}</option>` +
+          cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(localizeCategoryJS(c))}</option>`).join('');
+        catSel.value = 'all';
+      }
 
       document.getElementById('addProductToRoomModal').classList.remove('hidden');
       renderProductPickerList();
@@ -3381,11 +3654,26 @@
 
       if (query) {
         document.getElementById('newRoomProductName').value = query;
+        onNewRoomProdNameInput();
       }
 
       document.getElementById('clearPickerSearchBtn').classList.toggle('hidden', !query);
 
-      const matchedProducts = state.products.filter(p => p.name.toLowerCase().includes(queryLower));
+      const catFilter = document.getElementById('pickerCategoryFilter')?.value || 'all';
+      const matchedProducts = state.products
+        .filter(p => {
+          const cat = getProductCategoryJS(p);
+          if (catFilter !== 'all' && cat.toLowerCase() !== catFilter.toLowerCase()) return false;
+          return !queryLower ||
+            p.name.toLowerCase().includes(queryLower) ||
+            L(p.name).toLowerCase().includes(queryLower) ||
+            cat.toLowerCase().includes(queryLower) ||
+            localizeCategoryJS(cat).toLowerCase().includes(queryLower);
+        })
+        .sort((a, b) => {
+          const ca = getProductCategoryJS(a), cb = getProductCategoryJS(b);
+          return (getCategorySortOrderJS(ca) - getCategorySortOrderJS(cb)) || ca.localeCompare(cb) || L(a.name).localeCompare(L(b.name));
+        });
       document.getElementById('pickerMatchCount').textContent = `${matchedProducts.length}`;
 
       const listEl = document.getElementById('pickerProductsList');
@@ -3398,6 +3686,7 @@
       listEl.innerHTML = matchedProducts.map(product => {
         const alreadyInRoom = Object.prototype.hasOwnProperty.call(room.items, product.id);
         const currentQtyInRoom = alreadyInRoom ? room.items[product.id] : 0;
+        const catDisp = localizeCategoryJS(getProductCategoryJS(product));
 
         const otherRoomsWithProduct = state.rooms
           .filter(r => r.id !== room.id && Object.prototype.hasOwnProperty.call(r.items, product.id))
@@ -3411,7 +3700,10 @@
                 : `<div class="w-11 h-11 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 shrink-0"><i data-lucide="package" class="w-5 h-5"></i></div>`
               }
               <div class="min-w-0 flex-1">
-                <p class="font-bold text-slate-900 dark:text-white text-sm truncate">${escapeHtml(L(product.name))}</p>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <p class="font-bold text-slate-900 dark:text-white text-sm truncate">${escapeHtml(L(product.name))}</p>
+                  <span class="px-1.5 py-0.5 rounded badge-primary border text-[10px] font-bold shrink-0">${escapeHtml(catDisp)}</span>
+                </div>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   ${otherRoomsWithProduct.length > 0
                     ? `${T('Diğer odalar', 'Other rooms')}: ${escapeHtml(otherRoomsWithProduct.join(', '))}`
@@ -3472,17 +3764,20 @@
       if (!room) return;
 
       const name = document.getElementById('newRoomProductName').value.trim();
+      const rawCat = document.getElementById('newRoomProductCategory')?.value || '';
       const qty = Math.max(0, parseInt(document.getElementById('newRoomProductQty').value, 10) || 1);
       if (!name) return;
 
       let existing = state.products.find(p => p.name.toLowerCase() === name.toLowerCase());
       if (existing) {
         if (tempNewRoomPhotoData && !existing.photo) existing.photo = tempNewRoomPhotoData;
+        if (rawCat.trim()) existing.category = normalizeCategoryJS(rawCat, name);
         room.items[existing.id] = (Number(room.items[existing.id]) || 0) + qty;
       } else {
         const newProd = {
           id: 'p_' + Date.now(),
           name,
+          category: normalizeCategoryJS(rawCat, name),
           photo: tempNewRoomPhotoData || null,
           createdAt: Date.now()
         };
@@ -3491,8 +3786,11 @@
       }
 
       document.getElementById('newRoomProductName').value = '';
+      if (document.getElementById('newRoomProductCategory')) document.getElementById('newRoomProductCategory').value = '';
+      newRoomCatManual = false;
       document.getElementById('pickerSearchInput').value = '';
       clearNewRoomPhoto();
+      refreshCategoryDatalistJS();
       await saveState();
       renderProductPickerList();
       renderRoomProducts();
@@ -3502,28 +3800,58 @@
     function renderCatalog() {
       const container = document.getElementById('catalogContainer');
       const query = (document.getElementById('catalogSearchInput')?.value || '').trim().toLowerCase();
-      const filtered = state.products.filter(p =>
-        p.name.toLowerCase().includes(query) ||
-        L(p.name).toLowerCase().includes(query) ||
-        (isLaptopMode() && state.rooms.some(r => getRoomProductSerials(r, p.id).some(sr =>
-          (sr.serialNo || '').toLowerCase().includes(query) ||
-          L(sr.status || '').toLowerCase().includes(query)
-        )))
-      );
 
-      if (state.viewMode === 'list') {
-        container.className = 'space-y-2.5';
-        container.innerHTML = filtered.map(product => {
-          const totalAcrossRooms = getTotalProductCount(product.id);
-          const roomCount = getProductRoomCount(product.id);
-          const serialTotal = isLaptopMode() ? state.rooms.reduce((s, r) => s + getRoomProductSerials(r, product.id).length, 0) : 0;
+      const allItems = state.products.map(p => ({
+        ...p,
+        category: getProductCategoryJS(p),
+        totalAcrossRooms: getTotalProductCount(p.id),
+        roomCount: getProductRoomCount(p.id)
+      }));
+
+      const catStats = buildCategoryStatsJS(allItems, x => x.totalAcrossRooms);
+      renderCategoryFilterBarJS('catalogCategoryBar', catStats, false);
+
+      const filtered = allItems
+        .filter(p =>
+          (!selectedCategoryFilter || p.category.toLowerCase() === selectedCategoryFilter.toLowerCase()) &&
+          (!query ||
+            p.name.toLowerCase().includes(query) ||
+            L(p.name).toLowerCase().includes(query) ||
+            p.category.toLowerCase().includes(query) ||
+            localizeCategoryJS(p.category).toLowerCase().includes(query))
+        )
+        .sort((a, b) =>
+          (getCategorySortOrderJS(a.category) - getCategorySortOrderJS(b.category)) ||
+          a.category.localeCompare(b.category) ||
+          L(a.name).localeCompare(L(b.name))
+        );
+
+      if (filtered.length === 0) {
+        container.className = 'block';
+        container.innerHTML = `<div class="bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-400 font-bold">${T('Ürün bulunamadı.', 'No products found.')}</div>`;
+        return;
+      }
+
+      const grouped = new Map();
+      filtered.forEach(p => {
+        const k = p.category.toLowerCase();
+        if (!grouped.has(k)) grouped.set(k, { cat: p.category, items: [] });
+        grouped.get(k).items.push(p);
+      });
+
+      const renderCatCard = (product) => {
+        const catDisp = localizeCategoryJS(product.category);
+        if (state.viewMode === 'list') {
           return `
             <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 sm:p-3.5 shadow-xs flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0 flex-1">
                 ${renderProductThumbnail(product, 'w-14 h-14 rounded-xl')}
                 <div class="min-w-0 flex-1">
-                  <h4 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">${escapeHtml(L(product.name))}</h4>
-                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${roomCount} ${T('oda', 'rooms')} • <strong class="text-theme-secondary">${totalAcrossRooms}</strong>${isLaptopMode() ? ` • ${serialTotal} ${T('seri no', 'serials')}` : ''}</p>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <h4 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">${escapeHtml(L(product.name))}</h4>
+                    <span class="px-2 py-0.5 rounded-md badge-primary border text-[10px] font-extrabold">${escapeHtml(catDisp)}</span>
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${product.roomCount} ${T('oda', 'rooms')} • <strong class="text-theme-secondary">${product.totalAcrossRooms}</strong></p>
                 </div>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -3536,41 +3864,52 @@
               </div>
             </div>
           `;
-        }).join('');
-      } else {
-        container.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5';
-        container.innerHTML = filtered.map(product => {
-          const totalAcrossRooms = getTotalProductCount(product.id);
-          return `
-            <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between">
-              <div class="relative aspect-square bg-white border-b border-slate-100 dark:border-slate-700 overflow-hidden p-2">
-                ${product.photo
-                  ? `<img src="${product.photo}" onclick="openLightbox('${product.id}')" class="w-full h-full object-contain cursor-zoom-in" />`
-                  : `<div onclick="openEditCatalogProductModal('${product.id}')" class="w-full h-full flex items-center justify-center text-slate-400 cursor-pointer"><i data-lucide="image-plus" class="w-10 h-10"></i></div>`
-                }
-              </div>
-              <div class="p-3 space-y-2">
-                <h4 class="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">${escapeHtml(L(product.name))}</h4>
-                <p class="text-[11px] font-bold text-theme-secondary">${T('Toplam', 'Total')}: ${totalAcrossRooms}</p>
-                <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-700">
-                  <button onclick="openEditCatalogProductModal('${product.id}')" class="flex-1 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold">${T('Düzenle', 'Edit')}</button>
-                  <button onclick="deleteProductFromCatalog('${product.id}')" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                </div>
+        }
+        return `
+          <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between">
+            <div class="relative aspect-square bg-white border-b border-slate-100 dark:border-slate-700 overflow-hidden p-2">
+              ${product.photo
+                ? `<img src="${product.photo}" onclick="openLightbox('${product.id}')" class="w-full h-full object-contain cursor-zoom-in" />`
+                : `<div onclick="openEditCatalogProductModal('${product.id}')" class="w-full h-full flex items-center justify-center text-slate-400 cursor-pointer"><i data-lucide="image-plus" class="w-10 h-10"></i></div>`
+              }
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-bold">${escapeHtml(catDisp)}</span>
+            </div>
+            <div class="p-3 space-y-2">
+              <h4 class="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">${escapeHtml(L(product.name))}</h4>
+              <p class="text-[11px] font-bold text-theme-secondary">${T('Toplam', 'Total')}: ${product.totalAcrossRooms}</p>
+              <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-700">
+                <button onclick="openEditCatalogProductModal('${product.id}')" class="flex-1 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold">${T('Düzenle', 'Edit')}</button>
+                <button onclick="deleteProductFromCatalog('${product.id}')" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
               </div>
             </div>
-          `;
-        }).join('');
-      }
+          </div>
+        `;
+      };
+
+      const innerCls = state.viewMode === 'list' ? 'space-y-2.5' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5';
+      container.className = 'space-y-4';
+      container.innerHTML = [...grouped.values()].map(g => {
+        const grpTotal = g.items.reduce((s, it) => s + it.totalAcrossRooms, 0);
+        return `
+          <div class="space-y-2.5">
+            ${renderCategorySectionHeaderHTML(g.cat, g.items.length, grpTotal)}
+            <div class="${innerCls}">${g.items.map(renderCatCard).join('')}</div>
+          </div>
+        `;
+      }).join('');
       lucide.createIcons();
     }
 
     function openNewCatalogProductModal() {
       editingProductId = null;
       tempCatalogPhotoData = null;
+      catalogCatManual = false;
+      refreshCategoryDatalistJS();
       document.getElementById('catalogProductModalTitle').textContent = isLaptopMode()
         ? T('Laptop Havuzuna Yeni Model Ekle', 'Add New Laptop Model')
         : T('Havuza Yeni Ürün Tanımla', 'Add New Product');
       document.getElementById('catalogProductNameInput').value = '';
+      document.getElementById('catalogProductCategoryInput').value = localizeCategoryJS('Diğer');
       document.getElementById('catalogProductPhotoInput').value = '';
       updateCatalogModalPhotoUI(null);
       document.getElementById('catalogProductModal').classList.remove('hidden');
@@ -3581,10 +3920,13 @@
       if (!product) return;
       editingProductId = productId;
       tempCatalogPhotoData = product.photo || null;
+      catalogCatManual = true;
+      refreshCategoryDatalistJS();
       document.getElementById('catalogProductModalTitle').textContent = isLaptopMode()
         ? T('Laptop Modelini Düzenle', 'Edit Laptop Model')
         : T('Ürünü Düzenle', 'Edit Product');
       document.getElementById('catalogProductNameInput').value = product.name;
+      document.getElementById('catalogProductCategoryInput').value = localizeCategoryJS(getProductCategoryJS(product));
       document.getElementById('catalogProductPhotoInput').value = '';
       updateCatalogModalPhotoUI(tempCatalogPhotoData);
       document.getElementById('catalogProductModal').classList.remove('hidden');
@@ -3632,25 +3974,32 @@
     async function saveCatalogProductForm(e) {
       e.preventDefault();
       const name = document.getElementById('catalogProductNameInput').value.trim();
+      const rawCat = document.getElementById('catalogProductCategoryInput')?.value || '';
       if (!name) return;
+      const chosenCat = normalizeCategoryJS(rawCat, name);
 
       if (editingProductId) {
         const product = state.products.find(p => p.id === editingProductId);
         if (product) {
           product.name = name;
+          product.category = chosenCat;
           product.photo = tempCatalogPhotoData;
         }
       } else {
         if (!isLaptopMode() && isLaptopProduct(name)) {
           if (confirm(T("Laptoplar ayrı 'Laptop Envanteri' bölümünde yönetilir. Bu ürünü doğrudan Laptop Envanteri'ne ekleyip oraya geçelim mi?", "Laptops are managed in the separate 'Laptop Inventory'. Add this directly to Laptop Inventory and switch there?"))) {
-            inventoryBuckets.laptop.products.unshift({
-              id: 'lp_' + Date.now(),
-              name,
-              photo: tempCatalogPhotoData,
-              createdAt: Date.now()
+            laptopTable.records.push({
+              id: 'lap_' + Date.now(),
+              brandModel: name,
+              serialNo: '',
+              assignedTo: '',
+              status: T('Aktif', 'Active'),
+              notes: '',
+              updatedAt: new Date().toISOString().slice(0, 10)
             });
             closeCatalogProductModal();
             state.activeInventoryType = 'laptop';
+            state.activeTab = 'rooms';
             await saveState();
             renderAll();
             return;
@@ -3659,12 +4008,14 @@
         state.products.unshift({
           id: (isLaptopMode() ? 'lp_' : 'p_') + Date.now(),
           name,
+          category: chosenCat,
           photo: tempCatalogPhotoData,
           createdAt: Date.now()
         });
       }
 
       closeCatalogProductModal();
+      refreshCategoryDatalistJS();
       await saveState();
       renderAll();
     }
@@ -3710,7 +4061,7 @@
       const container = document.getElementById('summaryContainer');
       const query = (document.getElementById('summarySearchInput')?.value || '').trim().toLowerCase();
 
-      const summaryItems = state.products
+      const allSummaryItems = state.products
         .map(p => {
           const breakdown = state.rooms
             .filter(r => r.items && Number(r.items[p.id]) > 0)
@@ -3724,54 +4075,97 @@
               };
             });
           const isLaptop = isLaptopMode();
+          const category = getProductCategoryJS(p);
           const total = breakdown.reduce((s, b) => s + b.qty, 0);
-          return { ...p, isLaptop, total, breakdown };
-        })
+          return { ...p, category, isLaptop, total, breakdown };
+        });
+
+      const catStats = buildCategoryStatsJS(allSummaryItems, x => x.total);
+      renderCategoryFilterBarJS('summaryCategoryBar', catStats, true);
+
+      const kpiEl = document.getElementById('summaryCategoryKpiGrid');
+      if (kpiEl) {
+        if (catStats.length > 0 && !isLaptopMode()) {
+          kpiEl.classList.remove('hidden');
+          kpiEl.innerHTML = catStats.map(cs => {
+            const active = selectedCategoryFilter.toLowerCase() === cs.cat.toLowerCase();
+            const safeArg = cs.cat.replace(/'/g, "\\'");
+            return `
+              <button type="button" onclick="setCategoryFilterJS('${safeArg}')" class="text-left p-3 rounded-2xl border transition ${active ? 'btn-primary shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:opacity-90'}">
+                <span class="text-[11px] font-extrabold uppercase tracking-wide ${active ? 'opacity-90' : 'text-slate-500 dark:text-slate-400'}">${escapeHtml(localizeCategoryJS(cs.cat))}</span>
+                <div class="flex items-baseline justify-between gap-2 mt-1">
+                  <p class="text-xl font-extrabold ${active ? '' : 'text-slate-900 dark:text-white'}">${cs.totalQty} <span class="text-xs font-bold">${T('Adet', 'Qty')}</span></p>
+                  <span class="text-[11px] font-bold ${active ? 'opacity-90' : 'text-theme-secondary'}">${cs.count} ${T('çeşit', 'items')}</span>
+                </div>
+              </button>
+            `;
+          }).join('');
+        } else {
+          kpiEl.innerHTML = '';
+          kpiEl.classList.add('hidden');
+        }
+      }
+
+      const summaryItems = allSummaryItems
         .filter(item =>
-          item.name.toLowerCase().includes(query) ||
-          L(item.name).toLowerCase().includes(query) ||
-          (item.isLaptop && item.breakdown.some(b => b.serials.some(sr =>
-            (sr.serialNo || '').toLowerCase().includes(query) ||
-            L(sr.status || '').toLowerCase().includes(query)
-          )))
+          (!selectedCategoryFilter || item.category.toLowerCase() === selectedCategoryFilter.toLowerCase()) &&
+          (!query ||
+            item.name.toLowerCase().includes(query) ||
+            L(item.name).toLowerCase().includes(query) ||
+            item.category.toLowerCase().includes(query) ||
+            localizeCategoryJS(item.category).toLowerCase().includes(query))
+        )
+        .sort((a, b) =>
+          (getCategorySortOrderJS(a.category) - getCategorySortOrderJS(b.category)) ||
+          a.category.localeCompare(b.category) ||
+          L(a.name).localeCompare(L(b.name))
         );
 
-      if (state.viewMode === 'list') {
-        container.className = 'space-y-2.5';
-        container.innerHTML = summaryItems.map(item => `
-          <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0 flex-1">
-              ${renderProductThumbnail(item, 'w-14 h-14 rounded-xl')}
-              <div class="min-w-0 flex-1">
-                <h4 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base">${escapeHtml(L(item.name))}</h4>
-                <div class="flex flex-wrap gap-1.5 mt-1.5">
-                  ${item.breakdown.map(b => `
-                    <button onclick="switchTab('rooms'); openRoomDetail('${b.roomId}')" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-xs font-medium">
-                      ${escapeHtml(b.roomName)}: <strong>${b.qty}</strong>
-                    </button>
-                  `).join('')}
+      if (summaryItems.length === 0) {
+        container.className = 'block';
+        container.innerHTML = `<div class="bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-400 font-bold">${T('Eşleşen ürün bulunamadı.', 'No matching items found.')}</div>`;
+        return;
+      }
+
+      const grouped = new Map();
+      summaryItems.forEach(it => {
+        const k = it.category.toLowerCase();
+        if (!grouped.has(k)) grouped.set(k, { cat: it.category, items: [] });
+        grouped.get(k).items.push(it);
+      });
+
+      const renderSumCard = (item) => {
+        const catDisp = localizeCategoryJS(item.category);
+        if (state.viewMode === 'list') {
+          return `
+            <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0 flex-1">
+                ${renderProductThumbnail(item, 'w-14 h-14 rounded-xl')}
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <h4 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base">${escapeHtml(L(item.name))}</h4>
+                    <span class="px-2 py-0.5 rounded-md badge-primary border text-[10px] font-extrabold">${escapeHtml(catDisp)}</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 mt-1.5">
+                    ${item.breakdown.map(b => `
+                      <button onclick="switchTab('rooms'); openRoomDetail('${b.roomId}')" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-xs font-medium">
+                        ${escapeHtml(b.roomName)}: <strong>${b.qty}</strong>
+                      </button>
+                    `).join('')}
+                  </div>
                 </div>
-                ${item.isLaptop && item.breakdown.some(b => b.serials.length > 0)
-                  ? `<div class="mt-1.5 space-y-0.5">
-                       ${item.breakdown.filter(b => b.serials.length > 0).map(b => `
-                         <p class="text-[11px] text-theme-secondary font-bold truncate">${escapeHtml(b.roomName)}: ${escapeHtml(b.serials.map((sr, i) => `#${i + 1} ${sr.serialNo} [${L(sr.status)}]`).join(' | '))}</p>
-                       `).join('')}
-                     </div>`
-                  : ''
-                }
+              </div>
+              <div class="shrink-0 text-right">
+                <span class="text-lg font-extrabold text-theme-secondary">${item.total}</span>
               </div>
             </div>
-            <div class="shrink-0 text-right">
-              <span class="text-lg font-extrabold text-theme-secondary">${item.total}</span>
-            </div>
-          </div>
-        `).join('');
-      } else {
-        container.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5';
-        container.innerHTML = summaryItems.map(item => `
+          `;
+        }
+        return `
           <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between">
             <div class="relative aspect-square bg-white border-b border-slate-100 dark:border-slate-700 p-2">
               ${item.photo ? `<img src="${item.photo}" onclick="openLightbox('${item.id}')" class="w-full h-full object-contain cursor-zoom-in" />` : ''}
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-bold">${escapeHtml(catDisp)}</span>
               <div class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/85 text-white font-extrabold text-xs">
                 ${item.total}
               </div>
@@ -3780,8 +4174,20 @@
               <h4 class="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">${escapeHtml(L(item.name))}</h4>
             </div>
           </div>
-        `).join('');
-      }
+        `;
+      };
+
+      const innerCls = state.viewMode === 'list' ? 'space-y-2.5' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5';
+      container.className = 'space-y-4';
+      container.innerHTML = [...grouped.values()].map(g => {
+        const grpTotal = g.items.reduce((s, it) => s + it.total, 0);
+        return `
+          <div class="space-y-2.5">
+            ${renderCategorySectionHeaderHTML(g.cat, g.items.length, grpTotal)}
+            <div class="${innerCls}">${g.items.map(renderSumCard).join('')}</div>
+          </div>
+        `;
+      }).join('');
       lucide.createIcons();
     }
 
@@ -3944,11 +4350,15 @@
         const pEn = toEnglishName(p.name).toLowerCase();
         return pNorm === cleanLower || pEn === cleanLower || pEn === cleanEnLower;
       });
-      if (existing) return existing;
+      if (existing) {
+        if (!isLaptopMode() && !existing.category) existing.category = inferCategoryJS(existing.name);
+        return existing;
+      }
 
       const created = {
         id: (isLaptopMode() ? 'lp_' : 'p_') + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
         name: clean,
+        category: isLaptopMode() ? '' : inferCategoryJS(clean),
         photo: null,
         createdAt: Date.now()
       };
@@ -4069,6 +4479,33 @@
       return sheetRows;
     }
 
+    function buildCategorySummaryExcelRowsJS(products, rooms) {
+      const rows = [[
+        T('KATEGORİ', 'CATEGORY'),
+        T('ÜRÜN ÇEŞİDİ', 'ITEM VARIETIES'),
+        T('TOPLAM ADET', 'TOTAL QTY'),
+        T('ÜRÜN DAĞILIMI', 'ITEMS BREAKDOWN')
+      ]];
+      const grouped = new Map();
+      (products || []).forEach(p => {
+        const cat = getProductCategoryJS(p);
+        const key = cat.toLowerCase();
+        if (!grouped.has(key)) grouped.set(key, { cat, items: [] });
+        grouped.get(key).items.push(p);
+      });
+      [...grouped.values()]
+        .sort((a, b) => (getCategorySortOrderJS(a.cat) - getCategorySortOrderJS(b.cat)) || a.cat.localeCompare(b.cat))
+        .forEach(g => {
+          const totalQty = g.items.reduce((s, p) => s + (rooms || []).reduce((rs, r) => rs + (Number(r.items?.[p.id]) || 0), 0), 0);
+          const breakdown = g.items.map(p => {
+            const q = (rooms || []).reduce((rs, r) => rs + (Number(r.items?.[p.id]) || 0), 0);
+            return `${L(p.name)} (${q})`;
+          }).join(', ');
+          rows.push([localizeCategoryJS(g.cat), g.items.length, totalQty, breakdown]);
+        });
+      return rows;
+    }
+
     async function exportExcel() {
       if (isLaptopMode()) {
         await exportLaptopsExcel(null, null);
@@ -4076,14 +4513,23 @@
       }
 
       const dateStr = new Date().toISOString().slice(0, 10);
-      const products = inventoryBuckets.general.products || [];
-      const sheet1Rows = buildMatrixExcelRows(products, inventoryBuckets.general.rooms || []);
+      const products = [...(inventoryBuckets.general.products || [])].sort((a, b) => {
+        const ca = getProductCategoryJS(a), cb = getProductCategoryJS(b);
+        return (getCategorySortOrderJS(ca) - getCategorySortOrderJS(cb)) || ca.localeCompare(cb) || L(a.name).localeCompare(L(b.name));
+      });
+      const rooms = inventoryBuckets.general.rooms || [];
+      const sheet1Rows = buildMatrixExcelRows(products, rooms);
 
       if (window.XLSX) {
         const wb = XLSX.utils.book_new();
         const ws1 = XLSX.utils.aoa_to_sheet(sheet1Rows);
         ws1['!cols'] = [{ wch: 20 }, ...products.map(() => ({ wch: 18 }))];
         XLSX.utils.book_append_sheet(wb, ws1, T('Envanter', 'Inventory'));
+
+        const sheet2Rows = buildCategorySummaryExcelRowsJS(products, rooms);
+        const ws2 = XLSX.utils.aoa_to_sheet(sheet2Rows);
+        ws2['!cols'] = [{ wch: 24 }, { wch: 16 }, { wch: 16 }, { wch: 56 }];
+        XLSX.utils.book_append_sheet(wb, ws2, T('Kategori_Ozeti', 'Category_Summary'));
 
         const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
         const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -4637,11 +5083,16 @@
         const prodColIdx = findProductColIdx(normHeader);
         const qtyColIdx = findQtyColIdx(normHeader);
 
+        // Kategori_Ozeti / Category_Summary sekmesini oda olarak içe aktarma
+        const firstNormCol = normHeader.find(Boolean) || '';
+        if ((firstNormCol === 'KATEGORI' || firstNormCol === 'CATEGORY') && roomColIdx < 0) return;
+
         if (isLapImport && serialColIdx >= 0) {
           importSerialSheetRows(rows, headerRowIdx, normHeader, serialColIdx, stats, allTouchedRooms, null, null);
         } else if (roomColIdx >= 0 && prodColIdx >= 0 && qtyColIdx >= 0) {
-          // Detay / Satır Listesi (Room | Note | Product | Quantity | Serial Table)
+          // Detay / Satır Listesi (Room | Note | Product | Category | Quantity | Serial Table)
           const noteColIdx = normHeader.findIndex(h => h === 'NOTE' || h === 'ACIKLAMA' || h === 'NOT');
+          const catColIdx = normHeader.findIndex(h => h === 'KATEGORI' || h === 'CATEGORY' || h === 'TUR' || h === 'TYPE');
           const serialListColIdx = normHeader.findIndex(h => h.includes('SERI NO TABLOSU') || h.includes('SERIAL TABLE') || h === 'SERI NOLAR' || h === 'SERIALS');
           for (let r = headerRowIdx + 1; r < rows.length; r++) {
             const row = rows[r];
@@ -4658,6 +5109,9 @@
             if (noteColIdx >= 0 && row[noteColIdx] && !room.note) room.note = String(row[noteColIdx]).trim();
             allTouchedRooms.add(room.id);
             const prod = findOrCreateProductFromExcel(prodName, stats);
+            if (catColIdx >= 0 && row[catColIdx]) {
+              prod.category = normalizeCategoryJS(String(row[catColIdx]).trim(), prod.name);
+            }
             if (qtyVal !== null && (qtyVal > 0 || Object.prototype.hasOwnProperty.call(room.items, prod.id))) {
               room.items[prod.id] = qtyVal;
               stats.cellsUpdated++;
@@ -4792,7 +5246,8 @@
       let xml = '';
       (products || []).forEach(p => {
         const rawBase64 = p.photo && p.photo.includes(',') ? p.photo.split(',')[1] : (p.photo || '');
-        xml += `${indent}<ProductItem>\n${indent}  <Id>${escapeHtml(p.id)}</Id>\n${indent}  <Name>${escapeHtml(p.name)}</Name>\n`;
+        const cat = p.category || inferCategoryJS(p.name);
+        xml += `${indent}<ProductItem>\n${indent}  <Id>${escapeHtml(p.id)}</Id>\n${indent}  <Name>${escapeHtml(p.name)}</Name>\n${indent}  <Category>${escapeHtml(cat)}</Category>\n`;
         if (rawBase64) xml += `${indent}  <PhotoBase64>${escapeHtml(rawBase64)}</PhotoBase64>\n`;
         xml += `${indent}</ProductItem>\n`;
       });
@@ -4814,8 +5269,14 @@
       return [...containerEl.querySelectorAll(':scope > ProductItem')].map(node => {
         const id = node.querySelector('Id')?.textContent || ('p_' + Date.now());
         const name = node.querySelector('Name')?.textContent || 'Ürün';
+        const rawCat = node.querySelector('Category')?.textContent || '';
         const b64 = node.querySelector('PhotoBase64')?.textContent || '';
-        return { id, name, photo: b64 ? (b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`) : null };
+        return {
+          id,
+          name,
+          category: normalizeCategoryJS(rawCat, name),
+          photo: b64 ? (b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`) : null
+        };
       });
     }
 
