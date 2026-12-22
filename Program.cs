@@ -109,6 +109,28 @@ namespace EnvanterSayimApp
     }
 
     [Serializable]
+    public class LaptopRecord
+    {
+        public string Id { get; set; } = "lap_" + Guid.NewGuid().ToString("N").Substring(0, 10);
+        public string BrandModel { get; set; } = "";
+        public string SerialNo { get; set; } = "";
+        public string AssignedTo { get; set; } = "";
+        public string Status { get; set; } = "Aktif";
+        public string Notes { get; set; } = "";
+        public string UpdatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
+    }
+
+    [Serializable]
+    public class LaptopInventoryPage
+    {
+        public string Id { get; set; } = "ltp_" + Guid.NewGuid().ToString("N").Substring(0, 10);
+        public string Name { get; set; } = "";
+        public string MonthKey { get; set; } = ""; // Örn: "2026-12"
+        public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss");
+        public List<LaptopRecord> Records { get; set; } = new List<LaptopRecord>();
+    }
+
+    [Serializable]
     public class InventoryStore
     {
         public string ViewMode { get; set; } = "list"; // "list" | "grid"
@@ -117,14 +139,20 @@ namespace EnvanterSayimApp
         public int ColorTheme { get; set; } = 0;       // 0: Siyah & Beyaz, 1: Siyah & Altın, 2: Siyah & Kırmızı, 3: Gece Mavisi & Turkuaz
         public string ActiveInventoryType { get; set; } = "general"; // "general" | "laptop"
         public bool LaptopSeparated { get; set; } = false;
+        public bool LaptopTableMigrated { get; set; } = false;
 
-        // 1) GENEL ENVANTER (Laptop hariç tüm ekipmanlar)
+        // 1) GENEL ENVANTER (Laptop hariç tüm ekipmanlar — Oda/Kart yapısı)
         public string ActivePageId { get; set; } = "";
         public List<ProductItem> Products { get; set; } = new List<ProductItem>();
         public List<RoomData> Rooms { get; set; } = new List<RoomData>();
         public List<InventoryPage> Pages { get; set; } = new List<InventoryPage>();
 
-        // 2) LAPTOP ENVANTERİ (Tamamen ayrı odalar, laptop modelleri, seri nolar ve aylık sayfalar)
+        // 2) LAPTOP ENVANTERİ (Doğrudan Marka/Model | Seri No | Kişi/Oda | Durum | Not TABLOSU)
+        public string LaptopTableActivePageId { get; set; } = "";
+        public List<LaptopRecord> LaptopRecords { get; set; } = new List<LaptopRecord>();
+        public List<LaptopInventoryPage> LaptopTablePages { get; set; } = new List<LaptopInventoryPage>();
+
+        // Eski sürüm uyumluluğu (otomatik LaptopRecords/LaptopTablePages'e taşınır)
         public string LaptopActivePageId { get; set; } = "";
         public List<ProductItem> LaptopProducts { get; set; } = new List<ProductItem>();
         public List<RoomData> LaptopRooms { get; set; } = new List<RoomData>();
@@ -215,6 +243,8 @@ namespace EnvanterSayimApp
                 return "Broken";
             if (val.Equals("Zimmetli", StringComparison.OrdinalIgnoreCase))
                 return "Assigned";
+            if (val.Equals("Serviste", StringComparison.OrdinalIgnoreCase))
+                return "In Service";
 
             // Standart ürün adlarındaki Türkçe kelimeleri İngilizce modda akıllıca çevir
             val = ReplaceCaseInsensitive(val, "kablosuz klavye", "wireless keyboard");
@@ -591,6 +621,11 @@ namespace EnvanterSayimApp
             var activeLap = store.LaptopPages.FirstOrDefault(p => p.Id == store.LaptopActivePageId);
             if (activeLap != null) activeLap.Rooms = store.LaptopRooms;
 
+            if (store.LaptopTablePages == null) store.LaptopTablePages = new List<LaptopInventoryPage>();
+            if (store.LaptopRecords == null) store.LaptopRecords = new List<LaptopRecord>();
+            var activeLapTable = store.LaptopTablePages.FirstOrDefault(p => p.Id == store.LaptopTableActivePageId);
+            if (activeLapTable != null) activeLapTable.Records = store.LaptopRecords;
+
             SyncProductNameSnapshots(store);
         }
 
@@ -806,8 +841,311 @@ namespace EnvanterSayimApp
                 changed = true;
             }
 
+            if (MigrateLaptopTable(store))
+                changed = true;
+
             SyncProductNameSnapshots(store);
             return changed;
+        }
+
+        public static List<LaptopRecord> CloneLaptopRecords(List<LaptopRecord> source)
+        {
+            var list = new List<LaptopRecord>();
+            if (source == null) return list;
+            foreach (var r in source)
+            {
+                if (r == null) continue;
+                list.Add(new LaptopRecord
+                {
+                    Id = string.IsNullOrEmpty(r.Id) ? ("lap_" + Guid.NewGuid().ToString("N").Substring(0, 10)) : r.Id,
+                    BrandModel = r.BrandModel ?? "",
+                    SerialNo = r.SerialNo ?? "",
+                    AssignedTo = r.AssignedTo ?? "",
+                    Status = string.IsNullOrWhiteSpace(r.Status) ? "Aktif" : r.Status,
+                    Notes = r.Notes ?? "",
+                    UpdatedAt = string.IsNullOrWhiteSpace(r.UpdatedAt) ? DateTime.Now.ToString("yyyy-MM-dd") : r.UpdatedAt
+                });
+            }
+            return list;
+        }
+
+        public static string GetLaptopPageDisplayName(LaptopInventoryPage page, bool isEn)
+        {
+            if (page == null) return "";
+            if (!string.IsNullOrEmpty(page.MonthKey) && page.MonthKey.Length == 7 && page.MonthKey[4] == '-')
+            {
+                if (int.TryParse(page.MonthKey.Substring(0, 4), out int y) &&
+                    int.TryParse(page.MonthKey.Substring(5, 2), out int m) &&
+                    m >= 1 && m <= 12)
+                {
+                    string autoLapTr = $"{TrMonths[m - 1]} {y} Laptop Envanteri";
+                    string autoLapEn = $"{EnMonths[m - 1]} {y} Laptop Inventory";
+                    if (string.IsNullOrWhiteSpace(page.Name) ||
+                        page.Name.Equals(autoLapTr, StringComparison.OrdinalIgnoreCase) ||
+                        page.Name.Equals(autoLapEn, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return isEn ? autoLapEn : autoLapTr;
+                    }
+                }
+            }
+            return page.Name ?? "";
+        }
+
+        private static List<LaptopRecord> ConvertRoomsToLaptopRecords(List<RoomData> rooms, List<ProductItem> lapProds)
+        {
+            var records = new List<LaptopRecord>();
+            if (rooms == null) return records;
+            var prodMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (lapProds != null)
+            {
+                foreach (var p in lapProds)
+                    if (!string.IsNullOrEmpty(p.Id)) prodMap[p.Id] = p.Name ?? "";
+            }
+            string today = DateTime.Now.ToString("yyyy-MM-dd");
+
+            foreach (var room in rooms)
+            {
+                if (room == null || room.Items == null) continue;
+                foreach (var it in room.Items)
+                {
+                    string model = "";
+                    if (!string.IsNullOrEmpty(it.ProductId) && prodMap.TryGetValue(it.ProductId, out string nm))
+                        model = nm;
+                    else if (!string.IsNullOrWhiteSpace(it.ProductName))
+                        model = it.ProductName;
+                    if (string.IsNullOrWhiteSpace(model)) continue;
+
+                    var serials = it.Serials ?? new List<SerialRecord>();
+                    if (serials.Count > 0)
+                    {
+                        foreach (var sr in serials)
+                        {
+                            records.Add(new LaptopRecord
+                            {
+                                Id = "lap_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                                BrandModel = model,
+                                SerialNo = sr.SerialNo ?? "",
+                                AssignedTo = room.Name ?? "",
+                                Status = string.IsNullOrWhiteSpace(sr.Status) ? "Aktif" : sr.Status,
+                                Notes = "",
+                                UpdatedAt = today
+                            });
+                        }
+                    }
+                    else if (it.Quantity > 0)
+                    {
+                        // Seri no henüz girilmemiş mevcut laptop modeli için temiz 1 başlangıç satırı oluştur
+                        records.Add(new LaptopRecord
+                        {
+                            Id = "lap_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                            BrandModel = model,
+                            SerialNo = "",
+                            AssignedTo = room.Name ?? "",
+                            Status = "Aktif",
+                            Notes = it.Quantity > 1 ? $"Önceki adet: {it.Quantity}" : "",
+                            UpdatedAt = today
+                        });
+                    }
+                }
+            }
+            return records;
+        }
+
+        public static bool MigrateLaptopTable(InventoryStore store)
+        {
+            if (store == null) return false;
+            if (store.LaptopRecords == null) store.LaptopRecords = new List<LaptopRecord>();
+            if (store.LaptopTablePages == null) store.LaptopTablePages = new List<LaptopInventoryPage>();
+
+            if (store.LaptopTableMigrated) return false;
+
+            // Eski LaptopPages / LaptopRooms verilerini doğrudan satır bazlı LaptopRecords / LaptopTablePages tablosuna geçir
+            if (store.LaptopTablePages.Count == 0 && store.LaptopRecords.Count == 0)
+            {
+                if (store.LaptopPages != null && store.LaptopPages.Count > 0)
+                {
+                    foreach (var pg in store.LaptopPages)
+                    {
+                        var recs = ConvertRoomsToLaptopRecords(pg.Rooms, store.LaptopProducts);
+                        store.LaptopTablePages.Add(new LaptopInventoryPage
+                        {
+                            Id = "ltp_" + (pg.Id ?? Guid.NewGuid().ToString("N").Substring(0, 8)),
+                            Name = pg.Name ?? "",
+                            MonthKey = pg.MonthKey ?? "",
+                            CreatedAt = pg.CreatedAt ?? DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"),
+                            Records = recs
+                        });
+                    }
+                    var matched = store.LaptopTablePages.FirstOrDefault(p => p.Id == "ltp_" + store.LaptopActivePageId)
+                        ?? store.LaptopTablePages.LastOrDefault();
+                    if (matched != null)
+                    {
+                        store.LaptopTableActivePageId = matched.Id;
+                        store.LaptopRecords = matched.Records;
+                    }
+                }
+                else if (store.LaptopRooms != null && store.LaptopRooms.Count > 0)
+                {
+                    store.LaptopRecords = ConvertRoomsToLaptopRecords(store.LaptopRooms, store.LaptopProducts);
+                }
+            }
+
+            store.LaptopTableMigrated = true;
+            return true;
+        }
+
+        public static LaptopInventoryPage EnsureCurrentLaptopMonthPage(InventoryStore store, DateTime? nowOverride = null, bool activateCurrentMonth = true)
+        {
+            if (store == null) return null;
+            if (store.LaptopTablePages == null) store.LaptopTablePages = new List<LaptopInventoryPage>();
+            if (store.LaptopRecords == null) store.LaptopRecords = new List<LaptopRecord>();
+
+            DateTime now = nowOverride ?? DateTime.Now;
+            string monthKey = now.ToString("yyyy-MM");
+            string defaultName = GetDefaultMonthlyPageName(now, false, true);
+
+            if (store.LaptopTablePages.Count == 0)
+            {
+                var first = new LaptopInventoryPage
+                {
+                    Id = "ltp_" + monthKey.Replace("-", "_"),
+                    Name = defaultName,
+                    MonthKey = monthKey,
+                    CreatedAt = now.ToString("yyyy-MM-ddTHH:mm:ss"),
+                    Records = CloneLaptopRecords(store.LaptopRecords)
+                };
+                store.LaptopTablePages.Add(first);
+                store.LaptopTableActivePageId = first.Id;
+                store.LaptopRecords = first.Records;
+                return first;
+            }
+
+            var currentMonthPage = store.LaptopTablePages.FirstOrDefault(p =>
+                string.Equals(p.MonthKey, monthKey, StringComparison.OrdinalIgnoreCase));
+
+            if (currentMonthPage == null)
+            {
+                var sourcePage =
+                    store.LaptopTablePages.LastOrDefault(p => !string.IsNullOrEmpty(p.MonthKey) && p.Records != null && p.Records.Count > 0) ??
+                    store.LaptopTablePages.LastOrDefault(p => p.Records != null && p.Records.Count > 0) ??
+                    store.LaptopTablePages.LastOrDefault();
+
+                currentMonthPage = new LaptopInventoryPage
+                {
+                    Id = "ltp_" + monthKey.Replace("-", "_"),
+                    Name = defaultName,
+                    MonthKey = monthKey,
+                    CreatedAt = now.ToString("yyyy-MM-ddTHH:mm:ss"),
+                    Records = CloneLaptopRecords(sourcePage != null ? sourcePage.Records : store.LaptopRecords)
+                };
+                store.LaptopTablePages.Add(currentMonthPage);
+            }
+
+            string existingId = store.LaptopTableActivePageId;
+            var target = activateCurrentMonth
+                ? currentMonthPage
+                : (store.LaptopTablePages.FirstOrDefault(p => p.Id == existingId) ?? currentMonthPage);
+
+            if (target.Records == null) target.Records = new List<LaptopRecord>();
+            store.LaptopTableActivePageId = target.Id;
+            store.LaptopRecords = target.Records;
+            return target;
+        }
+
+        public static LaptopInventoryPage SwitchActiveLaptopPage(InventoryStore store, string pageId)
+        {
+            if (store == null || store.LaptopTablePages == null) return null;
+            SyncActivePageRooms(store);
+            var target = store.LaptopTablePages.FirstOrDefault(p => p.Id == pageId);
+            if (target == null) return null;
+            if (target.Records == null) target.Records = new List<LaptopRecord>();
+            store.LaptopTableActivePageId = target.Id;
+            store.LaptopRecords = target.Records;
+            return target;
+        }
+
+        public static LaptopInventoryPage CreateManualLaptopPage(InventoryStore store, string pageName, bool copyRows)
+        {
+            SyncActivePageRooms(store);
+            var page = new LaptopInventoryPage
+            {
+                Id = "ltp_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                Name = (pageName ?? "").Trim(),
+                MonthKey = "",
+                CreatedAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"),
+                Records = copyRows ? CloneLaptopRecords(store.LaptopRecords) : new List<LaptopRecord>()
+            };
+            store.LaptopTablePages.Add(page);
+            store.LaptopTableActivePageId = page.Id;
+            store.LaptopRecords = page.Records;
+            return page;
+        }
+
+        public static List<ComparisonRow> BuildLaptopComparison(LaptopInventoryPage page1, LaptopInventoryPage page2)
+        {
+            var map = new Dictionary<string, ComparisonRow>(StringComparer.OrdinalIgnoreCase);
+            Action<LaptopInventoryPage, bool> accumulate = (pg, isFirst) =>
+            {
+                if (pg == null || pg.Records == null) return;
+                foreach (var rec in pg.Records)
+                {
+                    string model = string.Join(" ", (rec.BrandModel ?? "").Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries));
+                    if (string.IsNullOrEmpty(model)) model = "Diğer Laptop";
+                    string key = model.ToLowerInvariant();
+                    if (!map.TryGetValue(key, out ComparisonRow row))
+                    {
+                        row = new ComparisonRow
+                        {
+                            ProductKey = key,
+                            ProductId = key,
+                            ProductName = model,
+                            Qty1 = 0,
+                            Qty2 = 0
+                        };
+                        map[key] = row;
+                    }
+                    if (isFirst) row.Qty1++;
+                    else row.Qty2++;
+                }
+            };
+
+            accumulate(page1, true);
+            accumulate(page2, false);
+
+            var list = new List<ComparisonRow>();
+            foreach (var row in map.Values)
+            {
+                if (row.Qty1 == 0 && row.Qty2 > 0) row.StatusCode = "new";
+                else if (row.Qty2 > row.Qty1) row.StatusCode = "increase";
+                else if (row.Qty2 < row.Qty1) row.StatusCode = "decrease";
+                else row.StatusCode = "same";
+                list.Add(row);
+            }
+
+            Func<string, int> orderWeight = code => code == "new" ? 0 : (code == "increase" ? 1 : (code == "decrease" ? 2 : 3));
+            return list.OrderBy(x => orderWeight(x.StatusCode)).ThenBy(x => x.ProductName, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public static string BuildLaptopSerialDiffText(LaptopInventoryPage page1, LaptopInventoryPage page2, bool isEn)
+        {
+            var map1 = new Dictionary<string, LaptopRecord>(StringComparer.OrdinalIgnoreCase);
+            var map2 = new Dictionary<string, LaptopRecord>(StringComparer.OrdinalIgnoreCase);
+            if (page1?.Records != null)
+                foreach (var r in page1.Records)
+                    if (!string.IsNullOrWhiteSpace(r.SerialNo)) map1[r.SerialNo.Trim()] = r;
+            if (page2?.Records != null)
+                foreach (var r in page2.Records)
+                    if (!string.IsNullOrWhiteSpace(r.SerialNo)) map2[r.SerialNo.Trim()] = r;
+
+            int added = map2.Keys.Count(k => !map1.ContainsKey(k));
+            int removed = map1.Keys.Count(k => !map2.ContainsKey(k));
+            int changed = map2.Keys.Count(k => map1.ContainsKey(k) &&
+                (!string.Equals(map1[k].AssignedTo ?? "", map2[k].AssignedTo ?? "", StringComparison.OrdinalIgnoreCase) ||
+                 !string.Equals(map1[k].Status ?? "", map2[k].Status ?? "", StringComparison.OrdinalIgnoreCase)));
+
+            if (isEn)
+                return $"Serial No Tracking:  +{added} New Serial(s)  •  -{removed} Removed  •  {changed} Owner/Status Changed";
+            return $"Seri No Takibi:  +{added} Yeni Seri No  •  -{removed} Çıkan  •  {changed} Kişi/Durum Değişti";
         }
 
         private static InventoryPage EnsureCurrentMonthPageForSection(
@@ -896,6 +1234,8 @@ namespace EnvanterSayimApp
             var lapPage = EnsureCurrentMonthPageForSection(store.LaptopPages, ref lapRooms, ref lapActiveId, true, now, activateCurrentMonth);
             store.LaptopRooms = lapRooms;
             store.LaptopActivePageId = lapActiveId;
+
+            EnsureCurrentLaptopMonthPage(store, now, activateCurrentMonth);
 
             SyncProductNameSnapshots(store);
             return store.IsLaptopMode ? lapPage : genPage;
@@ -1079,14 +1419,14 @@ namespace EnvanterSayimApp
                     using (StreamReader sr = new StreamReader(DataFilePath, Encoding.UTF8))
                     {
                         var loaded = (InventoryStore)serializer.Deserialize(sr);
-                        if (loaded != null && (loaded.Rooms.Count > 0 || loaded.Products.Count > 0 || (loaded.Pages != null && loaded.Pages.Count > 0) || (loaded.LaptopProducts != null && loaded.LaptopProducts.Count > 0) || (loaded.LaptopPages != null && loaded.LaptopPages.Count > 0)))
+                        if (loaded != null && (loaded.Rooms.Count > 0 || loaded.Products.Count > 0 || (loaded.Pages != null && loaded.Pages.Count > 0) || (loaded.LaptopProducts != null && loaded.LaptopProducts.Count > 0) || (loaded.LaptopPages != null && loaded.LaptopPages.Count > 0) || (loaded.LaptopRecords != null && loaded.LaptopRecords.Count > 0) || (loaded.LaptopTablePages != null && loaded.LaptopTablePages.Count > 0)))
                         {
                             if (string.IsNullOrEmpty(loaded.Language)) loaded.Language = "tr";
                             bool migrated = MigrateSeparateLaptopInventory(loaded);
                             int beforeGen = loaded.Pages != null ? loaded.Pages.Count : 0;
-                            int beforeLap = loaded.LaptopPages != null ? loaded.LaptopPages.Count : 0;
+                            int beforeLap = loaded.LaptopTablePages != null ? loaded.LaptopTablePages.Count : 0;
                             EnsureCurrentMonthPage(loaded, null, true);
-                            if (migrated || loaded.Pages.Count != beforeGen || loaded.LaptopPages.Count != beforeLap)
+                            if (migrated || loaded.Pages.Count != beforeGen || loaded.LaptopTablePages.Count != beforeLap)
                                 SaveStore(loaded);
                             return loaded;
                         }
@@ -1185,6 +1525,36 @@ namespace EnvanterSayimApp
         private string selectedComparePage1Id = null;
         private string selectedComparePage2Id = null;
         private List<ComparisonRow> lastComparisonRows = new List<ComparisonRow>();
+
+        // Dedicated Laptop Inventory Table Screen Controls (Doğrudan Marka / Seri No / Kişi / Durum Tablosu)
+        private Panel laptopInventoryPanel;
+        private FlowLayoutPanel laptopKpiPanel;
+        private Panel laptopFormPanel;
+        private Label lblLapFormMode;
+        private Label lblLapModel;
+        private ComboBox cmbLapModel;
+        private Label lblLapSerial;
+        private TextBox txtLapSerial;
+        private Label lblLapAssigned;
+        private ComboBox cmbLapAssigned;
+        private Label lblLapStatus;
+        private ComboBox cmbLapStatus;
+        private Label lblLapNotes;
+        private TextBox txtLapNotes;
+        private Button btnLapSave;
+        private Button btnLapCancelEdit;
+        private Panel laptopFilterPanel;
+        private Label lblLapSearch;
+        private TextBox txtLapSearch;
+        private Label lblLapFilterStatus;
+        private ComboBox cmbLapFilterStatus;
+        private Label lblLapFilterModel;
+        private ComboBox cmbLapFilterModel;
+        private Label lblLapShownCount;
+        private DataGridView dgvLaptops;
+        private string editingLaptopRecordId = null;
+        private bool suppressLaptopFilterEvents = false;
+        private List<LaptopRecord> visibleLaptopRecords = new List<LaptopRecord>();
 
         private Panel sidebarPanel;
         private Panel sidebarTop;
@@ -1683,6 +2053,10 @@ namespace EnvanterSayimApp
             BuildComparisonPanel();
             mainArea.Controls.Add(comparePanel);
 
+            // 5. DEDICATED LAPTOP INVENTORY TABLE SCREEN (SERİ NO / KİŞİ / DURUM TABLOSU)
+            BuildLaptopInventoryPanel();
+            mainArea.Controls.Add(laptopInventoryPanel);
+
             this.Controls.Add(mainArea);
             this.Controls.Add(sidebarPanel);
             this.Controls.Add(pageBar);
@@ -1690,6 +2064,318 @@ namespace EnvanterSayimApp
             this.Controls.Add(topBar);
 
             LayoutContentHeader();
+        }
+
+        private void BuildLaptopInventoryPanel()
+        {
+            laptopInventoryPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Visible = false,
+                Padding = new Padding(0)
+            };
+
+            // 1. KPI Summary & Quick Status Filter Strip
+            laptopKpiPanel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 60,
+                Padding = new Padding(0, 0, 0, 8),
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoScroll = true
+            };
+
+            // 2. Inline Quick Add / Edit Bar
+            laptopFormPanel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 96,
+                Padding = new Padding(12, 8, 12, 10)
+            };
+            laptopFormPanel.Paint += (s, e) =>
+            {
+                using (Pen p = new Pen(ColBorder, 1))
+                    e.Graphics.DrawRectangle(p, 0, 0, laptopFormPanel.Width - 1, laptopFormPanel.Height - 1);
+            };
+
+            lblLapFormMode = new Label
+            {
+                Text = "",
+                Location = new Point(14, 8),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold)
+            };
+
+            lblLapModel = new Label { Text = "", Location = new Point(14, 30), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            cmbLapModel = new ComboBox
+            {
+                Location = new Point(14, 50),
+                Size = new Size(190, 30),
+                DropDownStyle = ComboBoxStyle.DropDown,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            };
+
+            lblLapSerial = new Label { Text = "", Location = new Point(214, 30), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            txtLapSerial = new TextBox
+            {
+                Location = new Point(214, 50),
+                Size = new Size(190, 30),
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Consolas", 10f, FontStyle.Bold)
+            };
+
+            lblLapAssigned = new Label { Text = "", Location = new Point(414, 30), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            cmbLapAssigned = new ComboBox
+            {
+                Location = new Point(414, 50),
+                Size = new Size(185, 30),
+                DropDownStyle = ComboBoxStyle.DropDown,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            lblLapStatus = new Label { Text = "", Location = new Point(609, 30), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            cmbLapStatus = new ComboBox
+            {
+                Location = new Point(609, 50),
+                Size = new Size(135, 30),
+                DropDownStyle = ComboBoxStyle.DropDown,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            };
+
+            lblLapNotes = new Label { Text = "", Location = new Point(754, 30), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            txtLapNotes = new TextBox
+            {
+                Location = new Point(754, 50),
+                Size = new Size(175, 30),
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            btnLapSave = new Button
+            {
+                Text = "",
+                Location = new Point(940, 48),
+                Size = new Size(124, 32),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnLapSave.FlatAppearance.BorderSize = 0;
+            btnLapSave.Click += (s, e) => SaveLaptopFormRecord();
+
+            btnLapCancelEdit = new Button
+            {
+                Text = "",
+                Location = new Point(1070, 48),
+                Size = new Size(70, 32),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Visible = false,
+                Cursor = Cursors.Hand
+            };
+            btnLapCancelEdit.FlatAppearance.BorderSize = 1;
+            btnLapCancelEdit.Click += (s, e) => CancelLaptopRecordEdit();
+
+            KeyEventHandler lapEnterHandler = (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.SuppressKeyPress = true;
+                    SaveLaptopFormRecord();
+                }
+            };
+            cmbLapModel.KeyDown += lapEnterHandler;
+            txtLapSerial.KeyDown += lapEnterHandler;
+            cmbLapAssigned.KeyDown += lapEnterHandler;
+            cmbLapStatus.KeyDown += lapEnterHandler;
+            txtLapNotes.KeyDown += lapEnterHandler;
+
+            laptopFormPanel.Controls.AddRange(new Control[]
+            {
+                lblLapFormMode, lblLapModel, cmbLapModel, lblLapSerial, txtLapSerial,
+                lblLapAssigned, cmbLapAssigned, lblLapStatus, cmbLapStatus,
+                lblLapNotes, txtLapNotes, btnLapSave, btnLapCancelEdit
+            });
+            laptopFormPanel.Resize += (s, e) => LayoutLaptopFormPanel();
+
+            // 3. Filter & Live Search Bar
+            laptopFilterPanel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 48,
+                Padding = new Padding(4, 10, 4, 6)
+            };
+
+            lblLapSearch = new Label { Text = "", Location = new Point(4, 15), AutoSize = true, Font = new Font("Segoe UI", 8.8f, FontStyle.Bold) };
+            txtLapSearch = new TextBox
+            {
+                Location = new Point(120, 12),
+                Size = new Size(290, 26),
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            txtLapSearch.TextChanged += (s, e) => { if (!suppressLaptopFilterEvents) RenderLaptopTableRows(); };
+
+            lblLapFilterStatus = new Label { Text = "", Location = new Point(428, 15), AutoSize = true, Font = new Font("Segoe UI", 8.8f, FontStyle.Bold) };
+            cmbLapFilterStatus = new ComboBox
+            {
+                Location = new Point(488, 11),
+                Size = new Size(155, 28),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+            };
+            cmbLapFilterStatus.SelectedIndexChanged += (s, e) => { if (!suppressLaptopFilterEvents) RenderLaptopTableRows(); };
+
+            lblLapFilterModel = new Label { Text = "", Location = new Point(660, 15), AutoSize = true, Font = new Font("Segoe UI", 8.8f, FontStyle.Bold) };
+            cmbLapFilterModel = new ComboBox
+            {
+                Location = new Point(718, 11),
+                Size = new Size(195, 28),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+            };
+            cmbLapFilterModel.SelectedIndexChanged += (s, e) => { if (!suppressLaptopFilterEvents) RenderLaptopTableRows(); };
+
+            lblLapShownCount = new Label
+            {
+                Text = "",
+                Dock = DockStyle.Right,
+                Width = 220,
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold)
+            };
+
+            laptopFilterPanel.Controls.AddRange(new Control[]
+            {
+                lblLapSearch, txtLapSearch, lblLapFilterStatus, cmbLapFilterStatus,
+                lblLapFilterModel, cmbLapFilterModel, lblLapShownCount
+            });
+
+            // 4. Full-Width Bordered Laptop Data Table
+            dgvLaptops = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AllowUserToResizeRows = false,
+                RowHeadersVisible = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                MultiSelect = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BorderStyle = BorderStyle.FixedSingle,
+                EnableHeadersVisualStyles = false,
+                CellBorderStyle = DataGridViewCellBorderStyle.Single,
+                ColumnHeadersHeight = 40,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+            };
+            dgvLaptops.RowTemplate.Height = 38;
+            dgvLaptops.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColLapNo", HeaderText = "NO", FillWeight = 5 });
+            dgvLaptops.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColLapModel", HeaderText = "MARKA / MODEL", FillWeight = 20 });
+            dgvLaptops.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColLapSerial", HeaderText = "SERİ NO", FillWeight = 20 });
+            dgvLaptops.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColLapAssigned", HeaderText = "KİŞİ / ODA", FillWeight = 18 });
+            dgvLaptops.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColLapStatus", HeaderText = "DURUM", FillWeight = 12 });
+            dgvLaptops.Columns.Add(new DataGridViewTextBoxColumn { Name = "ColLapNotes", HeaderText = "NOT", FillWeight = 14 });
+            dgvLaptops.Columns.Add(new DataGridViewButtonColumn { Name = "ColLapEdit", HeaderText = "", UseColumnTextForButtonValue = false, FlatStyle = FlatStyle.Flat, FillWeight = 6 });
+            dgvLaptops.Columns.Add(new DataGridViewButtonColumn { Name = "ColLapDelete", HeaderText = "", UseColumnTextForButtonValue = false, FlatStyle = FlatStyle.Flat, FillWeight = 5 });
+
+            dgvLaptops.Columns["ColLapNo"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            dgvLaptops.Columns["ColLapStatus"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            dgvLaptops.Columns["ColLapEdit"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            dgvLaptops.Columns["ColLapDelete"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+
+            dgvLaptops.CellClick += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.RowIndex >= visibleLaptopRecords.Count) return;
+                string colName = dgvLaptops.Columns[e.ColumnIndex].Name;
+                var rec = visibleLaptopRecords[e.RowIndex];
+                if (colName == "ColLapEdit")
+                {
+                    StartEditLaptopRecord(rec);
+                }
+                else if (colName == "ColLapDelete")
+                {
+                    DeleteLaptopRecord(rec);
+                }
+            };
+            dgvLaptops.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.RowIndex >= visibleLaptopRecords.Count) return;
+                StartEditLaptopRecord(visibleLaptopRecords[e.RowIndex]);
+            };
+
+            Panel laptopTableWrap = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 4, 0, 0)
+            };
+            laptopTableWrap.Controls.Add(dgvLaptops);
+
+            laptopInventoryPanel.Controls.Add(laptopTableWrap);
+            laptopInventoryPanel.Controls.Add(laptopFilterPanel);
+            laptopInventoryPanel.Controls.Add(laptopFormPanel);
+            laptopInventoryPanel.Controls.Add(laptopKpiPanel);
+        }
+
+        private void LayoutLaptopFormPanel()
+        {
+            if (laptopFormPanel == null || btnLapSave == null) return;
+            int w = laptopFormPanel.ClientSize.Width;
+            int pad = 14;
+            int gap = 10;
+            int rightBtnsW = btnLapCancelEdit.Visible ? (116 + gap + 68) : 124;
+            int avail = Math.Max(520, w - (pad * 2) - rightBtnsW - gap);
+
+            int wModel = (int)(avail * 0.21);
+            int wSerial = (int)(avail * 0.22);
+            int wAssigned = (int)(avail * 0.21);
+            int wStatus = (int)(avail * 0.15);
+            int wNotes = Math.Max(90, avail - wModel - wSerial - wAssigned - wStatus - (gap * 4));
+
+            int x = pad;
+            lblLapModel.Location = new Point(x, 28);
+            cmbLapModel.Location = new Point(x, 48);
+            cmbLapModel.Width = wModel;
+            x += wModel + gap;
+
+            lblLapSerial.Location = new Point(x, 28);
+            txtLapSerial.Location = new Point(x, 48);
+            txtLapSerial.Width = wSerial;
+            x += wSerial + gap;
+
+            lblLapAssigned.Location = new Point(x, 28);
+            cmbLapAssigned.Location = new Point(x, 48);
+            cmbLapAssigned.Width = wAssigned;
+            x += wAssigned + gap;
+
+            lblLapStatus.Location = new Point(x, 28);
+            cmbLapStatus.Location = new Point(x, 48);
+            cmbLapStatus.Width = wStatus;
+            x += wStatus + gap;
+
+            lblLapNotes.Location = new Point(x, 28);
+            txtLapNotes.Location = new Point(x, 48);
+            txtLapNotes.Width = wNotes;
+            x += wNotes + gap;
+
+            if (btnLapCancelEdit.Visible)
+            {
+                btnLapSave.Location = new Point(x, 46);
+                btnLapSave.Size = new Size(116, 32);
+                btnLapCancelEdit.Location = new Point(x + 116 + gap, 46);
+                btnLapCancelEdit.Size = new Size(68, 32);
+            }
+            else
+            {
+                btnLapSave.Location = new Point(x, 46);
+                btnLapSave.Size = new Size(124, 32);
+            }
         }
 
         private void BuildComparisonPanel()
@@ -1745,8 +2431,16 @@ namespace EnvanterSayimApp
             cmbComparePage1.SelectedIndexChanged += (s, e) =>
             {
                 if (suppressCompareEvents) return;
-                if (cmbComparePage1.SelectedIndex >= 0 && cmbComparePage1.SelectedIndex < store.CurrentPages.Count)
-                    selectedComparePage1Id = store.CurrentPages[cmbComparePage1.SelectedIndex].Id;
+                if (IsLaptopMode)
+                {
+                    if (cmbComparePage1.SelectedIndex >= 0 && cmbComparePage1.SelectedIndex < store.LaptopTablePages.Count)
+                        selectedComparePage1Id = store.LaptopTablePages[cmbComparePage1.SelectedIndex].Id;
+                }
+                else
+                {
+                    if (cmbComparePage1.SelectedIndex >= 0 && cmbComparePage1.SelectedIndex < store.Pages.Count)
+                        selectedComparePage1Id = store.Pages[cmbComparePage1.SelectedIndex].Id;
+                }
                 RenderComparisonTable();
             };
 
@@ -1780,8 +2474,16 @@ namespace EnvanterSayimApp
             cmbComparePage2.SelectedIndexChanged += (s, e) =>
             {
                 if (suppressCompareEvents) return;
-                if (cmbComparePage2.SelectedIndex >= 0 && cmbComparePage2.SelectedIndex < store.CurrentPages.Count)
-                    selectedComparePage2Id = store.CurrentPages[cmbComparePage2.SelectedIndex].Id;
+                if (IsLaptopMode)
+                {
+                    if (cmbComparePage2.SelectedIndex >= 0 && cmbComparePage2.SelectedIndex < store.LaptopTablePages.Count)
+                        selectedComparePage2Id = store.LaptopTablePages[cmbComparePage2.SelectedIndex].Id;
+                }
+                else
+                {
+                    if (cmbComparePage2.SelectedIndex >= 0 && cmbComparePage2.SelectedIndex < store.Pages.Count)
+                        selectedComparePage2Id = store.Pages[cmbComparePage2.SelectedIndex].Id;
+                }
                 RenderComparisonTable();
             };
 
@@ -2100,16 +2802,16 @@ namespace EnvanterSayimApp
                     AppHelper.ClearImageCache();
                     if (IsLaptopMode)
                     {
-                        store.LaptopProducts = seed.LaptopProducts;
-                        store.LaptopRooms = AppHelper.CloneRooms(seed.LaptopRooms, false);
+                        store.LaptopRecords = AppHelper.CloneLaptopRecords(seed.LaptopRecords);
+                        AppHelper.SyncActivePageRooms(store);
                     }
                     else
                     {
                         store.Products = seed.Products;
                         store.Rooms = AppHelper.CloneRooms(seed.Rooms, false);
+                        AppHelper.SyncActivePageRooms(store);
+                        currentRoomId = store.Rooms.FirstOrDefault()?.Id;
                     }
-                    AppHelper.SyncActivePageRooms(store);
-                    currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
                     AppHelper.SaveStore(store);
                     RefreshAll();
                     dlg.Close();
@@ -2164,10 +2866,12 @@ namespace EnvanterSayimApp
             btnModeLaptop.Text = T("Laptop Envanteri", "Laptop Inventory");
             UpdateInventoryModeStyles();
 
-            btnTabRooms.Text = T("Odalar", "Rooms");
-            btnTabCatalog.Text = IsLaptopMode ? T("Laptop Havuzu", "Laptop Pool") : T("Ürün Havuzu", "Product Pool");
-            btnTabSummary.Text = IsLaptopMode ? T("Laptop Özeti", "Laptop Summary") : T("Genel Özet", "Summary");
+            btnTabRooms.Text = IsLaptopMode ? T("Laptop Tablosu", "Laptop Table") : T("Odalar", "Rooms");
+            btnTabCatalog.Text = T("Ürün Havuzu", "Product Pool");
+            btnTabSummary.Text = T("Genel Özet", "Summary");
             btnTabCompare.Text = T("Ayları Karşılaştır", "Compare Months");
+            btnTabCatalog.Visible = !IsLaptopMode;
+            btnTabSummary.Visible = !IsLaptopMode;
             lblInventoryBadge.ForeColor = ColSecondary;
 
             btnExportCsv.Text = IsLaptopMode ? T("Laptop Excel İndir", "Export Laptop Excel") : T("Excel İndir", "Export Excel");
@@ -2297,6 +3001,7 @@ namespace EnvanterSayimApp
 
             mainCardsPanel.BackColor = ColBg;
 
+            ApplyLaptopPanelThemeAndLanguage();
             LayoutTopBar();
 
             topBar.Invalidate();
@@ -2305,6 +3010,98 @@ namespace EnvanterSayimApp
             sidebarPanel.Invalidate();
             contentHeaderPanel.Invalidate();
             compareTopBar.Invalidate();
+            if (laptopFormPanel != null) laptopFormPanel.Invalidate();
+        }
+
+        private void ApplyLaptopPanelThemeAndLanguage()
+        {
+            if (laptopInventoryPanel == null) return;
+            laptopInventoryPanel.BackColor = ColBg;
+            laptopKpiPanel.BackColor = ColBg;
+            laptopFormPanel.BackColor = ColCard;
+            laptopFilterPanel.BackColor = ColBg;
+
+            lblLapFormMode.Text = string.IsNullOrEmpty(editingLaptopRecordId)
+                ? T("YENİ LAPTOP KAYDI EKLE (Enter ile hızlı ekleyin)", "ADD NEW LAPTOP RECORD (Press Enter for fast entry)")
+                : T("SEÇİLİ LAPTOP KAYDINI DÜZENLİYORSUNUZ", "EDITING SELECTED LAPTOP RECORD");
+            lblLapFormMode.ForeColor = string.IsNullOrEmpty(editingLaptopRecordId) ? ColSecondary : ColPrimary;
+
+            lblLapModel.Text = T("MARKA / MODEL *", "BRAND / MODEL *");
+            lblLapModel.ForeColor = ColTextMuted;
+            cmbLapModel.BackColor = ColInputBg;
+            cmbLapModel.ForeColor = ColTextDark;
+
+            lblLapSerial.Text = T("SERİ NO *", "SERIAL NO *");
+            lblLapSerial.ForeColor = ColTextMuted;
+            txtLapSerial.BackColor = ColInputBg;
+            txtLapSerial.ForeColor = ColTextDark;
+
+            lblLapAssigned.Text = T("KİŞİ / ODA / DEPARTMAN", "PERSON / ROOM / DEPT");
+            lblLapAssigned.ForeColor = ColTextMuted;
+            cmbLapAssigned.BackColor = ColInputBg;
+            cmbLapAssigned.ForeColor = ColTextDark;
+
+            lblLapStatus.Text = T("DURUM", "STATUS");
+            lblLapStatus.ForeColor = ColTextMuted;
+            cmbLapStatus.BackColor = ColInputBg;
+            cmbLapStatus.ForeColor = ColTextDark;
+
+            lblLapNotes.Text = T("NOT (İsteğe Bağlı)", "NOTE (Optional)");
+            lblLapNotes.ForeColor = ColTextMuted;
+            txtLapNotes.BackColor = ColInputBg;
+            txtLapNotes.ForeColor = ColTextDark;
+
+            btnLapSave.Text = string.IsNullOrEmpty(editingLaptopRecordId) ? T("+ Laptop Ekle", "+ Add Laptop") : T("Güncelle", "Update");
+            btnLapSave.BackColor = string.IsNullOrEmpty(editingLaptopRecordId) ? ColPrimary : ColSecondary;
+            btnLapSave.ForeColor = string.IsNullOrEmpty(editingLaptopRecordId) ? ColPrimaryFore : ColSecondaryFore;
+
+            btnLapCancelEdit.Text = T("İptal", "Cancel");
+            btnLapCancelEdit.BackColor = ColSurfaceAlt;
+            btnLapCancelEdit.ForeColor = ColTextDark;
+            btnLapCancelEdit.FlatAppearance.BorderColor = ColBorder;
+
+            lblLapSearch.Text = T("Tabloda Ara:", "Search Table:");
+            lblLapSearch.ForeColor = ColTextMuted;
+            txtLapSearch.BackColor = ColInputBg;
+            txtLapSearch.ForeColor = ColTextDark;
+
+            lblLapFilterStatus.Text = T("Durum:", "Status:");
+            lblLapFilterStatus.ForeColor = ColTextMuted;
+            cmbLapFilterStatus.BackColor = ColInputBg;
+            cmbLapFilterStatus.ForeColor = ColTextDark;
+
+            lblLapFilterModel.Text = T("Model:", "Model:");
+            lblLapFilterModel.ForeColor = ColTextMuted;
+            cmbLapFilterModel.BackColor = ColInputBg;
+            cmbLapFilterModel.ForeColor = ColTextDark;
+
+            lblLapShownCount.ForeColor = ColSecondary;
+
+            dgvLaptops.BackgroundColor = ColCard;
+            dgvLaptops.GridColor = ColBorder;
+            dgvLaptops.ColumnHeadersDefaultCellStyle.BackColor = ColSurfaceAlt;
+            dgvLaptops.ColumnHeadersDefaultCellStyle.ForeColor = ColTextDark;
+            dgvLaptops.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.2f, FontStyle.Bold);
+            dgvLaptops.ColumnHeadersDefaultCellStyle.SelectionBackColor = ColSurfaceAlt;
+            dgvLaptops.ColumnHeadersDefaultCellStyle.SelectionForeColor = ColTextDark;
+            dgvLaptops.DefaultCellStyle.BackColor = ColCard;
+            dgvLaptops.DefaultCellStyle.ForeColor = ColTextDark;
+            dgvLaptops.DefaultCellStyle.Font = new Font("Segoe UI", 9.3f, FontStyle.Regular);
+            dgvLaptops.DefaultCellStyle.SelectionBackColor = ColPrimarySoft;
+            dgvLaptops.DefaultCellStyle.SelectionForeColor = ColTextDark;
+            dgvLaptops.AlternatingRowsDefaultCellStyle.BackColor = store.DarkMode ? Color.FromArgb(22, 22, 27) : Color.FromArgb(248, 248, 250);
+            dgvLaptops.AlternatingRowsDefaultCellStyle.ForeColor = ColTextDark;
+
+            dgvLaptops.Columns["ColLapNo"].HeaderText = "NO";
+            dgvLaptops.Columns["ColLapModel"].HeaderText = T("MARKA / MODEL", "BRAND / MODEL");
+            dgvLaptops.Columns["ColLapSerial"].HeaderText = T("SERİ NO", "SERIAL NO");
+            dgvLaptops.Columns["ColLapAssigned"].HeaderText = T("KİŞİ / ODA", "PERSON / ROOM");
+            dgvLaptops.Columns["ColLapStatus"].HeaderText = T("DURUM", "STATUS");
+            dgvLaptops.Columns["ColLapNotes"].HeaderText = T("NOT", "NOTE");
+            dgvLaptops.Columns["ColLapEdit"].HeaderText = T("DÜZELT", "EDIT");
+            dgvLaptops.Columns["ColLapDelete"].HeaderText = T("SİL", "DEL");
+
+            LayoutLaptopFormPanel();
         }
 
         private void UpdateInventoryModeStyles()
@@ -2323,18 +3120,21 @@ namespace EnvanterSayimApp
         private void UpdateInventoryBadge()
         {
             if (lblInventoryBadge == null || store == null) return;
-            var prods = store.CurrentProducts;
-            var rooms = store.CurrentRooms;
-            int totalQty = rooms.Sum(r => r.Items.Where(i => prods.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity));
             if (IsLaptopMode)
             {
-                int totalSerials = rooms.Sum(r => r.Items.Where(i => prods.Any(p => p.Id == i.ProductId)).Sum(i => i.Serials != null ? i.Serials.Count : 0));
+                var recs = store.LaptopRecords ?? new List<LaptopRecord>();
+                int total = recs.Count;
+                int withSerial = recs.Count(r => !string.IsNullOrWhiteSpace(r.SerialNo));
+                int assigned = recs.Count(r => IsStatusCategory(r.Status, "assigned"));
                 lblInventoryBadge.Text = IsEN
-                    ? $"LAPTOP INVENTORY  •  {prods.Count} Models  •  {totalQty} Qty  •  {totalSerials} Serials"
-                    : $"LAPTOP ENVANTERİ  •  {prods.Count} Model  •  {totalQty} Adet  •  {totalSerials} Seri No";
+                    ? $"LAPTOP INVENTORY  •  {total} Laptops  •  {withSerial} Serials  •  {assigned} Assigned"
+                    : $"LAPTOP ENVANTERİ  •  {total} Laptop  •  {withSerial} Seri No  •  {assigned} Zimmetli";
             }
             else
             {
+                var prods = store.Products;
+                var rooms = store.Rooms;
+                int totalQty = rooms.Sum(r => r.Items.Where(i => prods.Any(p => p.Id == i.ProductId)).Sum(i => i.Quantity));
                 lblInventoryBadge.Text = IsEN
                     ? $"GENERAL INVENTORY  •  {prods.Count} Products  •  {totalQty} Qty"
                     : $"GENEL ENVANTER  •  {prods.Count} Ürün  •  {totalQty} Adet";
@@ -2347,13 +3147,20 @@ namespace EnvanterSayimApp
             if (string.Equals(store.ActiveInventoryType, normalized, StringComparison.OrdinalIgnoreCase)) return;
 
             AppHelper.SyncActivePageRooms(store);
-            if (IsLaptopMode) laptopRoomId = currentRoomId;
-            else generalRoomId = currentRoomId;
+            if (!IsLaptopMode) generalRoomId = currentRoomId;
 
             store.ActiveInventoryType = normalized;
-            currentRoomId = IsLaptopMode ? laptopRoomId : generalRoomId;
-            if (string.IsNullOrEmpty(currentRoomId) || !store.CurrentRooms.Any(r => r.Id == currentRoomId))
-                currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
+            if (IsLaptopMode)
+            {
+                if (activeTab != "compare") activeTab = "rooms";
+                CancelLaptopRecordEdit();
+            }
+            else
+            {
+                currentRoomId = generalRoomId;
+                if (string.IsNullOrEmpty(currentRoomId) || !store.Rooms.Any(r => r.Id == currentRoomId))
+                    currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+            }
 
             selectedComparePage1Id = null;
             selectedComparePage2Id = null;
@@ -2381,10 +3188,20 @@ namespace EnvanterSayimApp
             {
                 int x = 16;
                 int y = (navBar.Height - btnTabRooms.Height) / 2;
-                btnTabRooms.Location = new Point(x, y); x += btnTabRooms.Width + 6;
-                btnTabCatalog.Location = new Point(x, y); x += btnTabCatalog.Width + 6;
-                btnTabSummary.Location = new Point(x, y); x += btnTabSummary.Width + 6;
-                btnTabCompare.Location = new Point(x, y);
+                if (IsLaptopMode)
+                {
+                    btnTabRooms.Width = 148;
+                    btnTabRooms.Location = new Point(x, y); x += btnTabRooms.Width + 8;
+                    btnTabCompare.Location = new Point(x, y);
+                }
+                else
+                {
+                    btnTabRooms.Width = 108;
+                    btnTabRooms.Location = new Point(x, y); x += btnTabRooms.Width + 6;
+                    btnTabCatalog.Location = new Point(x, y); x += btnTabCatalog.Width + 6;
+                    btnTabSummary.Location = new Point(x, y); x += btnTabSummary.Width + 6;
+                    btnTabCompare.Location = new Point(x, y);
+                }
             }
         }
 
@@ -2469,6 +3286,21 @@ namespace EnvanterSayimApp
             RenderPageBar();
 
             bool isCompare = (activeTab == "compare");
+
+            if (IsLaptopMode)
+            {
+                sidebarPanel.Visible = false;
+                contentHeaderPanel.Visible = false;
+                mainCardsPanel.Visible = false;
+                comparePanel.Visible = isCompare;
+                laptopInventoryPanel.Visible = !isCompare;
+
+                if (isCompare) RenderComparisonView();
+                else RenderLaptopInventoryView();
+                return;
+            }
+
+            laptopInventoryPanel.Visible = false;
             comparePanel.Visible = isCompare;
             contentHeaderPanel.Visible = !isCompare;
             mainCardsPanel.Visible = !isCompare;
@@ -2482,16 +3314,404 @@ namespace EnvanterSayimApp
 
             if (activeTab == "rooms")
             {
-                if (currentRoomId == null || !store.CurrentRooms.Any(r => r.Id == currentRoomId))
-                    currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
-
-                if (IsLaptopMode) laptopRoomId = currentRoomId;
-                else generalRoomId = currentRoomId;
-
+                if (currentRoomId == null || !store.Rooms.Any(r => r.Id == currentRoomId))
+                    currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+                generalRoomId = currentRoomId;
                 RenderRoomsSidebar();
             }
 
             RenderMainCards();
+        }
+
+        // =====================================================================
+        // DEDICATED LAPTOP INVENTORY TABLE SCREEN (NO | MODEL | SERİ NO | KİŞİ | DURUM | NOT)
+        // =====================================================================
+        private bool IsStatusCategory(string rawStatus, string cat)
+        {
+            string s = (rawStatus ?? "").Trim().ToLowerInvariant();
+            if (cat == "active") return s == "aktif" || s == "active" || s == "çalışıyor" || s == "working";
+            if (cat == "assigned") return s.Contains("zimmet") || s.Contains("assign") || s.Contains("kullanım") || s.Contains("in use");
+            if (cat == "stock") return s.Contains("depo") || s.Contains("stock") || s.Contains("yedek") || s.Contains("spare");
+            if (cat == "broken") return s.Contains("arız") || s.Contains("bozuk") || s.Contains("servis") || s.Contains("broken") || s.Contains("repair") || s.Contains("service");
+            return false;
+        }
+
+        private void RenderLaptopInventoryView()
+        {
+            ApplyLaptopPanelThemeAndLanguage();
+            var records = store.LaptopRecords ?? new List<LaptopRecord>();
+
+            // 1. Autocomplete & Filter Dropdownları doldur
+            suppressLaptopFilterEvents = true;
+
+            string prevStatusFilter = cmbLapFilterStatus.SelectedIndex >= 0 ? cmbLapFilterStatus.SelectedIndex.ToString() : "0";
+            string prevModelFilter = cmbLapFilterModel.SelectedItem as string;
+
+            string curModelText = cmbLapModel.Text;
+            string curAssignedText = cmbLapAssigned.Text;
+            string curStatusText = cmbLapStatus.Text;
+
+            var modelSet = new SortedSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "acer laptop", "asus laptop", "dell laptop", "lenovo laptop"
+            };
+            var assignedSet = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in records)
+            {
+                if (!string.IsNullOrWhiteSpace(r.BrandModel)) modelSet.Add(r.BrandModel.Trim());
+                if (!string.IsNullOrWhiteSpace(r.AssignedTo)) assignedSet.Add(r.AssignedTo.Trim());
+            }
+
+            cmbLapModel.Items.Clear();
+            foreach (var m in modelSet) cmbLapModel.Items.Add(m);
+            cmbLapModel.Text = curModelText;
+
+            cmbLapAssigned.Items.Clear();
+            foreach (var a in assignedSet) cmbLapAssigned.Items.Add(a);
+            cmbLapAssigned.Text = curAssignedText;
+
+            cmbLapStatus.Items.Clear();
+            cmbLapStatus.Items.AddRange(new object[]
+            {
+                T("Aktif", "Active"),
+                T("Zimmetli", "Assigned"),
+                T("Depoda", "In Stock"),
+                T("Arızalı", "Broken"),
+                T("Serviste", "In Service")
+            });
+            cmbLapStatus.Text = string.IsNullOrWhiteSpace(curStatusText) ? T("Aktif", "Active") : curStatusText;
+
+            cmbLapFilterStatus.Items.Clear();
+            cmbLapFilterStatus.Items.AddRange(new object[]
+            {
+                T("Tüm Durumlar", "All Statuses"),
+                T("Aktif", "Active"),
+                T("Zimmetli", "Assigned"),
+                T("Depoda", "In Stock"),
+                T("Arızalı / Serviste", "Broken / Service")
+            });
+            int sIdx = 0;
+            int.TryParse(prevStatusFilter, out sIdx);
+            cmbLapFilterStatus.SelectedIndex = (sIdx >= 0 && sIdx < cmbLapFilterStatus.Items.Count) ? sIdx : 0;
+
+            cmbLapFilterModel.Items.Clear();
+            cmbLapFilterModel.Items.Add(T("Tüm Modeller", "All Models"));
+            var distinctModels = records.Select(r => (r.BrandModel ?? "").Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+            foreach (var m in distinctModels) cmbLapFilterModel.Items.Add(m);
+            int mIdx = (!string.IsNullOrEmpty(prevModelFilter) && cmbLapFilterModel.Items.Contains(prevModelFilter))
+                ? cmbLapFilterModel.Items.IndexOf(prevModelFilter) : 0;
+            cmbLapFilterModel.SelectedIndex = mIdx;
+
+            suppressLaptopFilterEvents = false;
+
+            // 2. KPI Kartları (Tıklayınca ilgili duruma hızlı filtrele)
+            int total = records.Count;
+            int activeCnt = records.Count(r => IsStatusCategory(r.Status, "active"));
+            int assignedCnt = records.Count(r => IsStatusCategory(r.Status, "assigned"));
+            int stockCnt = records.Count(r => IsStatusCategory(r.Status, "stock"));
+            int brokenCnt = records.Count(r => IsStatusCategory(r.Status, "broken"));
+            int serialCnt = records.Count(r => !string.IsNullOrWhiteSpace(r.SerialNo));
+
+            Color colBlue = store.DarkMode ? Color.FromArgb(56, 189, 248) : Color.FromArgb(3, 105, 161);
+            Color colBlueBg = store.DarkMode ? Color.FromArgb(12, 42, 64) : Color.FromArgb(224, 242, 254);
+            Color colAmber = store.DarkMode ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
+            Color colAmberBg = store.DarkMode ? Color.FromArgb(58, 40, 12) : Color.FromArgb(254, 243, 199);
+
+            laptopKpiPanel.SuspendLayout();
+            foreach (Control c in laptopKpiPanel.Controls) c.Dispose();
+            laptopKpiPanel.Controls.Clear();
+            laptopKpiPanel.Controls.Add(CreateLaptopKpiChip(T("Toplam Laptop", "Total Laptops"), total.ToString(), ColCard, ColTextDark, () => { cmbLapFilterStatus.SelectedIndex = 0; }));
+            laptopKpiPanel.Controls.Add(CreateLaptopKpiChip(T("Aktif", "Active"), activeCnt.ToString(), ColSuccessBg, ColSuccess, () => { cmbLapFilterStatus.SelectedIndex = 1; }));
+            laptopKpiPanel.Controls.Add(CreateLaptopKpiChip(T("Zimmetli", "Assigned"), assignedCnt.ToString(), colBlueBg, colBlue, () => { cmbLapFilterStatus.SelectedIndex = 2; }));
+            laptopKpiPanel.Controls.Add(CreateLaptopKpiChip(T("Depoda", "In Stock"), stockCnt.ToString(), colAmberBg, colAmber, () => { cmbLapFilterStatus.SelectedIndex = 3; }));
+            laptopKpiPanel.Controls.Add(CreateLaptopKpiChip(T("Arızalı / Servis", "Broken / Service"), brokenCnt.ToString(), ColDangerBg, ColDanger, () => { cmbLapFilterStatus.SelectedIndex = 4; }));
+            laptopKpiPanel.Controls.Add(CreateLaptopKpiChip(T("Kayıtlı Seri No", "With Serial No"), $"{serialCnt} / {total}", ColSurfaceAlt, ColSecondary, () => { cmbLapFilterStatus.SelectedIndex = 0; }));
+            laptopKpiPanel.ResumeLayout();
+
+            // 3. Tablo Satırlarını Çiz
+            RenderLaptopTableRows();
+        }
+
+        private Panel CreateLaptopKpiChip(string title, string value, Color bg, Color fg, Action onClick)
+        {
+            Panel p = new Panel
+            {
+                Size = new Size(162, 48),
+                BackColor = bg,
+                Margin = new Padding(0, 0, 8, 0),
+                Cursor = Cursors.Hand
+            };
+            p.Paint += (s, e) =>
+            {
+                using (Pen pen = new Pen(ColBorder, 1))
+                    e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1);
+            };
+            Label lblT = new Label { Text = title, Font = new Font("Segoe UI", 8f, FontStyle.Bold), ForeColor = ColTextMuted, Location = new Point(10, 5), AutoSize = true, Cursor = Cursors.Hand };
+            Label lblV = new Label { Text = value, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = fg, Location = new Point(10, 22), AutoSize = true, Cursor = Cursors.Hand };
+            EventHandler clickH = (s, e) => onClick?.Invoke();
+            p.Click += clickH;
+            lblT.Click += clickH;
+            lblV.Click += clickH;
+            p.Controls.Add(lblT);
+            p.Controls.Add(lblV);
+            return p;
+        }
+
+        private void RenderLaptopTableRows()
+        {
+            var records = store.LaptopRecords ?? new List<LaptopRecord>();
+            string q = (txtLapSearch.Text ?? "").Trim().ToLowerInvariant();
+            int stIdx = cmbLapFilterStatus.SelectedIndex;
+            string modelFilter = cmbLapFilterModel.SelectedIndex > 0 ? (cmbLapFilterModel.SelectedItem as string) : null;
+
+            // Mükerrer seri no tespiti (uyarı rengi için)
+            var serialCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in records)
+            {
+                string sn = (r.SerialNo ?? "").Trim();
+                if (!string.IsNullOrEmpty(sn))
+                    serialCounts[sn] = serialCounts.ContainsKey(sn) ? serialCounts[sn] + 1 : 1;
+            }
+
+            visibleLaptopRecords = records.Where(r =>
+            {
+                if (stIdx == 1 && !IsStatusCategory(r.Status, "active")) return false;
+                if (stIdx == 2 && !IsStatusCategory(r.Status, "assigned")) return false;
+                if (stIdx == 3 && !IsStatusCategory(r.Status, "stock")) return false;
+                if (stIdx == 4 && !IsStatusCategory(r.Status, "broken")) return false;
+                if (!string.IsNullOrEmpty(modelFilter) && !string.Equals((r.BrandModel ?? "").Trim(), modelFilter, StringComparison.OrdinalIgnoreCase)) return false;
+
+                if (!string.IsNullOrEmpty(q))
+                {
+                    bool hit =
+                        (r.BrandModel ?? "").ToLowerInvariant().Contains(q) ||
+                        (r.SerialNo ?? "").ToLowerInvariant().Contains(q) ||
+                        (r.AssignedTo ?? "").ToLowerInvariant().Contains(q) ||
+                        (r.Status ?? "").ToLowerInvariant().Contains(q) ||
+                        L(r.Status ?? "").ToLowerInvariant().Contains(q) ||
+                        (r.Notes ?? "").ToLowerInvariant().Contains(q);
+                    if (!hit) return false;
+                }
+                return true;
+            }).ToList();
+
+            lblLapShownCount.Text = IsEN
+                ? $"Showing: {visibleLaptopRecords.Count} / {records.Count} Laptops"
+                : $"Gösterilen: {visibleLaptopRecords.Count} / {records.Count} Laptop";
+
+            Color colBlue = store.DarkMode ? Color.FromArgb(56, 189, 248) : Color.FromArgb(3, 105, 161);
+            Color colBlueBg = store.DarkMode ? Color.FromArgb(12, 42, 64) : Color.FromArgb(224, 242, 254);
+            Color colAmber = store.DarkMode ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
+            Color colAmberBg = store.DarkMode ? Color.FromArgb(58, 40, 12) : Color.FromArgb(254, 243, 199);
+
+            dgvLaptops.Rows.Clear();
+            for (int i = 0; i < visibleLaptopRecords.Count; i++)
+            {
+                var r = visibleLaptopRecords[i];
+                string snDisp = string.IsNullOrWhiteSpace(r.SerialNo) ? "—" : r.SerialNo.Trim();
+                int rowIdx = dgvLaptops.Rows.Add(
+                    i + 1,
+                    r.BrandModel ?? "",
+                    snDisp,
+                    string.IsNullOrWhiteSpace(r.AssignedTo) ? "—" : r.AssignedTo.Trim(),
+                    L(r.Status ?? "Aktif"),
+                    r.Notes ?? "",
+                    T("Düzenle", "Edit"),
+                    T("Sil", "Del")
+                );
+
+                var row = dgvLaptops.Rows[rowIdx];
+                row.Cells["ColLapNo"].Style.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                row.Cells["ColLapNo"].Style.ForeColor = ColTextMuted;
+                row.Cells["ColLapModel"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                row.Cells["ColLapSerial"].Style.Font = new Font("Consolas", 9.8f, FontStyle.Bold);
+                row.Cells["ColLapStatus"].Style.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+
+                // Mükerrer seri no uyarısı
+                string snKey = (r.SerialNo ?? "").Trim();
+                if (!string.IsNullOrEmpty(snKey) && serialCounts.ContainsKey(snKey) && serialCounts[snKey] > 1)
+                {
+                    row.Cells["ColLapSerial"].Style.ForeColor = ColDanger;
+                    row.Cells["ColLapSerial"].Style.BackColor = ColDangerBg;
+                }
+
+                // Durum renk kodlaması
+                if (IsStatusCategory(r.Status, "active"))
+                {
+                    row.Cells["ColLapStatus"].Style.ForeColor = ColSuccess;
+                    row.Cells["ColLapStatus"].Style.BackColor = ColSuccessBg;
+                    row.Cells["ColLapStatus"].Style.SelectionForeColor = ColSuccess;
+                    row.Cells["ColLapStatus"].Style.SelectionBackColor = ColSuccessBg;
+                }
+                else if (IsStatusCategory(r.Status, "assigned"))
+                {
+                    row.Cells["ColLapStatus"].Style.ForeColor = colBlue;
+                    row.Cells["ColLapStatus"].Style.BackColor = colBlueBg;
+                    row.Cells["ColLapStatus"].Style.SelectionForeColor = colBlue;
+                    row.Cells["ColLapStatus"].Style.SelectionBackColor = colBlueBg;
+                }
+                else if (IsStatusCategory(r.Status, "stock"))
+                {
+                    row.Cells["ColLapStatus"].Style.ForeColor = colAmber;
+                    row.Cells["ColLapStatus"].Style.BackColor = colAmberBg;
+                    row.Cells["ColLapStatus"].Style.SelectionForeColor = colAmber;
+                    row.Cells["ColLapStatus"].Style.SelectionBackColor = colAmberBg;
+                }
+                else if (IsStatusCategory(r.Status, "broken"))
+                {
+                    row.Cells["ColLapStatus"].Style.ForeColor = ColDanger;
+                    row.Cells["ColLapStatus"].Style.BackColor = ColDangerBg;
+                    row.Cells["ColLapStatus"].Style.SelectionForeColor = ColDanger;
+                    row.Cells["ColLapStatus"].Style.SelectionBackColor = ColDangerBg;
+                }
+
+                // Düzenle & Sil buton stilleri
+                row.Cells["ColLapEdit"].Style.BackColor = ColSurfaceAlt;
+                row.Cells["ColLapEdit"].Style.ForeColor = ColTextDark;
+                row.Cells["ColLapEdit"].Style.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+                row.Cells["ColLapDelete"].Style.BackColor = ColDangerBg;
+                row.Cells["ColLapDelete"].Style.ForeColor = ColDanger;
+                row.Cells["ColLapDelete"].Style.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+
+                // Düzenlenen satırı vurgula
+                if (!string.IsNullOrEmpty(editingLaptopRecordId) && r.Id == editingLaptopRecordId)
+                {
+                    row.DefaultCellStyle.BackColor = ColPrimarySoft;
+                }
+            }
+            dgvLaptops.ClearSelection();
+        }
+
+        private void SaveLaptopFormRecord()
+        {
+            string model = (cmbLapModel.Text ?? "").Trim();
+            string serial = (txtLapSerial.Text ?? "").Trim();
+            string assigned = (cmbLapAssigned.Text ?? "").Trim();
+            string status = (cmbLapStatus.Text ?? "").Trim();
+            string notes = (txtLapNotes.Text ?? "").Trim();
+
+            if (string.IsNullOrEmpty(model) && string.IsNullOrEmpty(serial))
+            {
+                MessageBox.Show(T("Lütfen en azından Marka/Model veya Seri No girin.", "Please enter at least Brand/Model or Serial No."), T("Eksik Bilgi", "Missing Info"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbLapModel.Focus();
+                return;
+            }
+            if (string.IsNullOrEmpty(model)) model = "Laptop";
+            if (string.IsNullOrEmpty(status)) status = T("Aktif", "Active");
+
+            if (store.LaptopRecords == null) store.LaptopRecords = new List<LaptopRecord>();
+
+            // Mükerrer seri no kontrolü
+            if (!string.IsNullOrEmpty(serial))
+            {
+                var dup = store.LaptopRecords.FirstOrDefault(x =>
+                    x.Id != editingLaptopRecordId &&
+                    string.Equals((x.SerialNo ?? "").Trim(), serial, StringComparison.OrdinalIgnoreCase));
+                if (dup != null)
+                {
+                    var dupAsk = MessageBox.Show(
+                        T($"\"{serial}\" seri numarası zaten tabloda kayıtlı ({dup.BrandModel} — {dup.AssignedTo}). Yine de eklensin mi?",
+                          $"Serial No \"{serial}\" already exists in the table ({dup.BrandModel} — {dup.AssignedTo}). Add anyway?"),
+                        T("Aynı Seri No", "Duplicate Serial No"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+                    if (dupAsk != DialogResult.Yes)
+                    {
+                        txtLapSerial.Focus();
+                        txtLapSerial.SelectAll();
+                        return;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(editingLaptopRecordId))
+            {
+                var target = store.LaptopRecords.FirstOrDefault(x => x.Id == editingLaptopRecordId);
+                if (target != null)
+                {
+                    target.BrandModel = model;
+                    target.SerialNo = serial;
+                    target.AssignedTo = assigned;
+                    target.Status = status;
+                    target.Notes = notes;
+                    target.UpdatedAt = DateTime.Now.ToString("yyyy-MM-dd");
+                }
+                editingLaptopRecordId = null;
+                btnLapCancelEdit.Visible = false;
+                txtLapSerial.Text = "";
+                txtLapNotes.Text = "";
+            }
+            else
+            {
+                store.LaptopRecords.Add(new LaptopRecord
+                {
+                    Id = "lap_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                    BrandModel = model,
+                    SerialNo = serial,
+                    AssignedTo = assigned,
+                    Status = status,
+                    Notes = notes,
+                    UpdatedAt = DateTime.Now.ToString("yyyy-MM-dd")
+                });
+                // Hızlı ardışık giriş için modeli koru, seri no & notu temizleyip Seri No kutusuna odaklan
+                txtLapSerial.Text = "";
+                txtLapNotes.Text = "";
+                txtLapSerial.Focus();
+            }
+
+            AppHelper.SaveStore(store);
+            UpdateInventoryBadge();
+            RenderLaptopInventoryView();
+        }
+
+        private void StartEditLaptopRecord(LaptopRecord rec)
+        {
+            if (rec == null) return;
+            editingLaptopRecordId = rec.Id;
+            cmbLapModel.Text = rec.BrandModel ?? "";
+            txtLapSerial.Text = rec.SerialNo ?? "";
+            cmbLapAssigned.Text = rec.AssignedTo ?? "";
+            cmbLapStatus.Text = L(rec.Status ?? "Aktif");
+            txtLapNotes.Text = rec.Notes ?? "";
+            btnLapCancelEdit.Visible = true;
+            ApplyLaptopPanelThemeAndLanguage();
+            RenderLaptopTableRows();
+            txtLapSerial.Focus();
+            txtLapSerial.SelectAll();
+        }
+
+        private void CancelLaptopRecordEdit()
+        {
+            editingLaptopRecordId = null;
+            if (btnLapCancelEdit != null) btnLapCancelEdit.Visible = false;
+            if (txtLapSerial != null) txtLapSerial.Text = "";
+            if (txtLapNotes != null) txtLapNotes.Text = "";
+            if (IsLaptopMode)
+            {
+                ApplyLaptopPanelThemeAndLanguage();
+                RenderLaptopTableRows();
+            }
+        }
+
+        private void DeleteLaptopRecord(LaptopRecord rec)
+        {
+            if (rec == null) return;
+            string desc = $"{rec.BrandModel}" + (string.IsNullOrWhiteSpace(rec.SerialNo) ? "" : $" ({rec.SerialNo})");
+            var res = MessageBox.Show(
+                T($"\"{desc}\" kaydını Laptop Envanteri tablosundan silmek istediğinize emin misiniz?",
+                  $"Delete \"{desc}\" from Laptop Inventory table?"),
+                T("Kaydı Sil", "Delete Record"),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (res == DialogResult.Yes)
+            {
+                store.LaptopRecords.RemoveAll(x => x.Id == rec.Id);
+                if (editingLaptopRecordId == rec.Id) CancelLaptopRecordEdit();
+                AppHelper.SaveStore(store);
+                UpdateInventoryBadge();
+                RenderLaptopInventoryView();
+            }
         }
 
         // =====================================================================
@@ -2503,42 +3723,84 @@ namespace EnvanterSayimApp
             foreach (Control c in pagesFlowPanel.Controls) c.Dispose();
             pagesFlowPanel.Controls.Clear();
 
-            foreach (var page in store.CurrentPages)
+            if (IsLaptopMode)
             {
-                bool isActive = (page.Id == store.CurrentActivePageId);
-                string dispName = AppHelper.GetPageDisplayName(page, IsEN, IsLaptopMode);
-
-                Button pill = new Button
+                foreach (var page in store.LaptopTablePages)
                 {
-                    Text = isActive ? "● " + dispName : dispName,
-                    AutoSize = true,
-                    MinimumSize = new Size(120, 32),
-                    Height = 32,
-                    Padding = new Padding(10, 0, 10, 0),
-                    Margin = new Padding(0, 1, 6, 0),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = isActive ? ColPrimary : ColSurfaceAlt,
-                    ForeColor = isActive ? ColPrimaryFore : ColTextDark,
-                    Font = new Font("Segoe UI", 8.6f, isActive ? FontStyle.Bold : FontStyle.Regular),
-                    Cursor = Cursors.Hand
-                };
-                pill.FlatAppearance.BorderColor = isActive ? ColPrimary : ColBorder;
-                pill.FlatAppearance.BorderSize = 1;
+                    bool isActive = (page.Id == store.LaptopTableActivePageId);
+                    string dispName = AppHelper.GetLaptopPageDisplayName(page, IsEN);
 
-                string targetId = page.Id;
-                pill.Click += (s, e) => SwitchToPage(targetId);
-                pagesFlowPanel.Controls.Add(pill);
+                    Button pill = new Button
+                    {
+                        Text = isActive ? "● " + dispName : dispName,
+                        AutoSize = true,
+                        MinimumSize = new Size(120, 32),
+                        Height = 32,
+                        Padding = new Padding(10, 0, 10, 0),
+                        Margin = new Padding(0, 1, 6, 0),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = isActive ? ColPrimary : ColSurfaceAlt,
+                        ForeColor = isActive ? ColPrimaryFore : ColTextDark,
+                        Font = new Font("Segoe UI", 8.6f, isActive ? FontStyle.Bold : FontStyle.Regular),
+                        Cursor = Cursors.Hand
+                    };
+                    pill.FlatAppearance.BorderColor = isActive ? ColPrimary : ColBorder;
+                    pill.FlatAppearance.BorderSize = 1;
+
+                    string targetId = page.Id;
+                    pill.Click += (s, e) => SwitchToPage(targetId);
+                    pagesFlowPanel.Controls.Add(pill);
+                }
+                btnDeletePage.Enabled = store.LaptopTablePages.Count > 1;
+            }
+            else
+            {
+                foreach (var page in store.Pages)
+                {
+                    bool isActive = (page.Id == store.ActivePageId);
+                    string dispName = AppHelper.GetPageDisplayName(page, IsEN, false);
+
+                    Button pill = new Button
+                    {
+                        Text = isActive ? "● " + dispName : dispName,
+                        AutoSize = true,
+                        MinimumSize = new Size(120, 32),
+                        Height = 32,
+                        Padding = new Padding(10, 0, 10, 0),
+                        Margin = new Padding(0, 1, 6, 0),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = isActive ? ColPrimary : ColSurfaceAlt,
+                        ForeColor = isActive ? ColPrimaryFore : ColTextDark,
+                        Font = new Font("Segoe UI", 8.6f, isActive ? FontStyle.Bold : FontStyle.Regular),
+                        Cursor = Cursors.Hand
+                    };
+                    pill.FlatAppearance.BorderColor = isActive ? ColPrimary : ColBorder;
+                    pill.FlatAppearance.BorderSize = 1;
+
+                    string targetId = page.Id;
+                    pill.Click += (s, e) => SwitchToPage(targetId);
+                    pagesFlowPanel.Controls.Add(pill);
+                }
+                btnDeletePage.Enabled = store.Pages.Count > 1;
             }
 
-            btnDeletePage.Enabled = store.CurrentPages.Count > 1;
             pagesFlowPanel.ResumeLayout();
         }
 
         private void SwitchToPage(string pageId)
         {
-            if (store.CurrentActivePageId == pageId) return;
+            if (IsLaptopMode)
+            {
+                if (store.LaptopTableActivePageId == pageId) return;
+                CancelLaptopRecordEdit();
+                AppHelper.SwitchActiveLaptopPage(store, pageId);
+                AppHelper.SaveStore(store);
+                RefreshAll();
+                return;
+            }
+            if (store.ActivePageId == pageId) return;
             AppHelper.SwitchActivePage(store, pageId);
-            currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
+            currentRoomId = store.Rooms.FirstOrDefault()?.Id;
             AppHelper.SaveStore(store);
             RefreshAll();
         }
@@ -2590,7 +3852,9 @@ namespace EnvanterSayimApp
 
                 RadioButton rbCopyQty = new RadioButton
                 {
-                    Text = T("Mevcut sayfadaki odaları ve miktarları kopyala", "Copy rooms and quantities from current page"),
+                    Text = IsLaptopMode
+                        ? T("Mevcut sayfadaki laptop tablosunu (seri no & kişi) kopyala", "Copy laptop table rows (serials & owners) from current page")
+                        : T("Mevcut sayfadaki odaları ve miktarları kopyala", "Copy rooms and quantities from current page"),
                     Location = new Point(22, 114),
                     Size = new Size(405, 24),
                     Checked = true,
@@ -2601,12 +3865,13 @@ namespace EnvanterSayimApp
                     Text = T("Odaları ve ürünleri kopyala, miktarları 0 başlat", "Copy rooms & items, start quantities at 0"),
                     Location = new Point(22, 140),
                     Size = new Size(405, 24),
+                    Visible = !IsLaptopMode,
                     ForeColor = ColTextDark
                 };
                 RadioButton rbEmpty = new RadioButton
                 {
-                    Text = T("Tamamen boş sayfa oluştur", "Create a completely empty page"),
-                    Location = new Point(22, 166),
+                    Text = IsLaptopMode ? T("Tamamen boş laptop tablosu oluştur", "Create a completely empty laptop table") : T("Tamamen boş sayfa oluştur", "Create a completely empty page"),
+                    Location = new Point(22, IsLaptopMode ? 144 : 166),
                     Size = new Size(405, 24),
                     ForeColor = ColTextDark
                 };
@@ -2632,9 +3897,17 @@ namespace EnvanterSayimApp
                         txtName.Focus();
                         return;
                     }
-                    string mode = rbCopyQty.Checked ? "copy_with_qty" : (rbCopyZero.Checked ? "copy_zero_qty" : "empty");
-                    AppHelper.CreateManualPage(store, name, mode);
-                    currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
+                    if (IsLaptopMode)
+                    {
+                        CancelLaptopRecordEdit();
+                        AppHelper.CreateManualLaptopPage(store, name, rbCopyQty.Checked);
+                    }
+                    else
+                    {
+                        string mode = rbCopyQty.Checked ? "copy_with_qty" : (rbCopyZero.Checked ? "copy_zero_qty" : "empty");
+                        AppHelper.CreateManualPage(store, name, mode);
+                        currentRoomId = store.Rooms.FirstOrDefault()?.Id;
+                    }
                     AppHelper.SaveStore(store);
                     RefreshAll();
                     dlg.DialogResult = DialogResult.OK;
@@ -2662,8 +3935,21 @@ namespace EnvanterSayimApp
 
         private void OpenRenamePageDialog()
         {
-            var active = store.CurrentPages.FirstOrDefault(p => p.Id == store.CurrentActivePageId);
-            if (active == null) return;
+            string currentDispName = "";
+            LaptopInventoryPage activeLap = null;
+            InventoryPage activeGen = null;
+            if (IsLaptopMode)
+            {
+                activeLap = store.LaptopTablePages.FirstOrDefault(p => p.Id == store.LaptopTableActivePageId);
+                if (activeLap == null) return;
+                currentDispName = AppHelper.GetLaptopPageDisplayName(activeLap, IsEN);
+            }
+            else
+            {
+                activeGen = store.Pages.FirstOrDefault(p => p.Id == store.ActivePageId);
+                if (activeGen == null) return;
+                currentDispName = AppHelper.GetPageDisplayName(activeGen, IsEN, false);
+            }
 
             using (Form dlg = new Form())
             {
@@ -2681,7 +3967,7 @@ namespace EnvanterSayimApp
                 Label lbl = new Label { Text = T("Yeni Sayfa Adı:", "New Page Name:"), Location = new Point(20, 18), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = ColTextDark };
                 TextBox txt = new TextBox
                 {
-                    Text = AppHelper.GetPageDisplayName(active, IsEN, IsLaptopMode),
+                    Text = currentDispName,
                     Location = new Point(20, 44),
                     Size = new Size(364, 30),
                     BackColor = ColInputBg,
@@ -2706,7 +3992,8 @@ namespace EnvanterSayimApp
                 {
                     string n = (txt.Text ?? "").Trim();
                     if (string.IsNullOrEmpty(n)) return;
-                    active.Name = n;
+                    if (activeLap != null) activeLap.Name = n;
+                    if (activeGen != null) activeGen.Name = n;
                     AppHelper.SaveStore(store);
                     RefreshAll();
                     dlg.DialogResult = DialogResult.OK;
@@ -2720,11 +4007,35 @@ namespace EnvanterSayimApp
 
         private void DeleteActivePage()
         {
-            if (store.CurrentPages.Count <= 1) return;
-            var active = store.CurrentPages.FirstOrDefault(p => p.Id == store.CurrentActivePageId);
+            if (IsLaptopMode)
+            {
+                if (store.LaptopTablePages.Count <= 1) return;
+                var activeLap = store.LaptopTablePages.FirstOrDefault(p => p.Id == store.LaptopTableActivePageId);
+                if (activeLap == null) return;
+                string nameLap = AppHelper.GetLaptopPageDisplayName(activeLap, IsEN);
+                var confirmLap = MessageBox.Show(
+                    T($"\"{nameLap}\" laptop sayfasını silmek istediğinize emin misiniz?", $"Delete laptop page \"{nameLap}\"?"),
+                    T("Sayfayı Sil", "Delete Page"),
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (confirmLap == DialogResult.Yes)
+                {
+                    CancelLaptopRecordEdit();
+                    store.LaptopTablePages.Remove(activeLap);
+                    var next = store.LaptopTablePages.Last();
+                    store.LaptopTableActivePageId = next.Id;
+                    store.LaptopRecords = next.Records;
+                    AppHelper.SaveStore(store);
+                    RefreshAll();
+                }
+                return;
+            }
+
+            if (store.Pages.Count <= 1) return;
+            var active = store.Pages.FirstOrDefault(p => p.Id == store.ActivePageId);
             if (active == null) return;
 
-            string name = AppHelper.GetPageDisplayName(active, IsEN, IsLaptopMode);
+            string name = AppHelper.GetPageDisplayName(active, IsEN, false);
             var confirm = MessageBox.Show(
                 T($"\"{name}\" sayfasını silmek istediğinize emin misiniz? (Diğer aylara ait sayfalar ve ürün kataloğu korunur)",
                   $"Delete page \"{name}\"? (Other monthly pages and product catalog are preserved)"),
@@ -2734,11 +4045,11 @@ namespace EnvanterSayimApp
 
             if (confirm == DialogResult.Yes)
             {
-                store.CurrentPages.Remove(active);
-                var next = store.CurrentPages.Last();
-                store.CurrentActivePageId = next.Id;
-                store.CurrentRooms = next.Rooms;
-                currentRoomId = store.CurrentRooms.FirstOrDefault()?.Id;
+                store.Pages.Remove(active);
+                var next = store.Pages.Last();
+                store.ActivePageId = next.Id;
+                store.Rooms = next.Rooms;
+                currentRoomId = store.Rooms.FirstOrDefault()?.Id;
                 AppHelper.SaveStore(store);
                 RefreshAll();
             }
@@ -2752,31 +4063,55 @@ namespace EnvanterSayimApp
             AppHelper.SyncActivePageRooms(store);
             suppressCompareEvents = true;
 
-            var pages = store.CurrentPages;
             cmbComparePage1.Items.Clear();
             cmbComparePage2.Items.Clear();
-            foreach (var p in pages)
-            {
-                string lbl = AppHelper.GetPageDisplayName(p, IsEN, IsLaptopMode);
-                cmbComparePage1.Items.Add(lbl);
-                cmbComparePage2.Items.Add(lbl);
-            }
+            int pageCount = 0;
 
-            if (pages.Count > 0)
+            if (IsLaptopMode)
             {
-                if (string.IsNullOrEmpty(selectedComparePage2Id) || !pages.Any(p => p.Id == selectedComparePage2Id))
-                    selectedComparePage2Id = store.CurrentActivePageId;
-
-                if (string.IsNullOrEmpty(selectedComparePage1Id) || !pages.Any(p => p.Id == selectedComparePage1Id))
+                var lPages = store.LaptopTablePages;
+                pageCount = lPages.Count;
+                foreach (var p in lPages)
                 {
-                    var other = pages.LastOrDefault(p => p.Id != selectedComparePage2Id);
-                    selectedComparePage1Id = other != null ? other.Id : pages[0].Id;
+                    string lbl = AppHelper.GetLaptopPageDisplayName(p, IsEN);
+                    cmbComparePage1.Items.Add(lbl);
+                    cmbComparePage2.Items.Add(lbl);
                 }
-
-                int idx1 = pages.FindIndex(p => p.Id == selectedComparePage1Id);
-                int idx2 = pages.FindIndex(p => p.Id == selectedComparePage2Id);
-                cmbComparePage1.SelectedIndex = Math.Max(0, idx1);
-                cmbComparePage2.SelectedIndex = Math.Max(0, idx2);
+                if (lPages.Count > 0)
+                {
+                    if (string.IsNullOrEmpty(selectedComparePage2Id) || !lPages.Any(p => p.Id == selectedComparePage2Id))
+                        selectedComparePage2Id = store.LaptopTableActivePageId;
+                    if (string.IsNullOrEmpty(selectedComparePage1Id) || !lPages.Any(p => p.Id == selectedComparePage1Id))
+                    {
+                        var other = lPages.LastOrDefault(p => p.Id != selectedComparePage2Id);
+                        selectedComparePage1Id = other != null ? other.Id : lPages[0].Id;
+                    }
+                    cmbComparePage1.SelectedIndex = Math.Max(0, lPages.FindIndex(p => p.Id == selectedComparePage1Id));
+                    cmbComparePage2.SelectedIndex = Math.Max(0, lPages.FindIndex(p => p.Id == selectedComparePage2Id));
+                }
+            }
+            else
+            {
+                var pages = store.Pages;
+                pageCount = pages.Count;
+                foreach (var p in pages)
+                {
+                    string lbl = AppHelper.GetPageDisplayName(p, IsEN, false);
+                    cmbComparePage1.Items.Add(lbl);
+                    cmbComparePage2.Items.Add(lbl);
+                }
+                if (pages.Count > 0)
+                {
+                    if (string.IsNullOrEmpty(selectedComparePage2Id) || !pages.Any(p => p.Id == selectedComparePage2Id))
+                        selectedComparePage2Id = store.ActivePageId;
+                    if (string.IsNullOrEmpty(selectedComparePage1Id) || !pages.Any(p => p.Id == selectedComparePage1Id))
+                    {
+                        var other = pages.LastOrDefault(p => p.Id != selectedComparePage2Id);
+                        selectedComparePage1Id = other != null ? other.Id : pages[0].Id;
+                    }
+                    cmbComparePage1.SelectedIndex = Math.Max(0, pages.FindIndex(p => p.Id == selectedComparePage1Id));
+                    cmbComparePage2.SelectedIndex = Math.Max(0, pages.FindIndex(p => p.Id == selectedComparePage2Id));
+                }
             }
 
             int prevStatusIdx = cmbCompareStatus.SelectedIndex;
@@ -2791,7 +4126,7 @@ namespace EnvanterSayimApp
             });
             cmbCompareStatus.SelectedIndex = (prevStatusIdx >= 0 && prevStatusIdx < 5) ? prevStatusIdx : 0;
 
-            lblCompareNotice.Visible = pages.Count < 2;
+            lblCompareNotice.Visible = pageCount < 2;
             lblCompareNotice.Text = T(
                 "Bilgi: Şu an 1 envanter sayfası bulunuyor. İki farklı ayı karşılaştırmak için yukarıdaki '+ Yeni Sayfa Ekle' butonuyla yeni bir sayfa oluşturabilirsiniz.",
                 "Tip: You currently have 1 inventory page. Click '+ Add New Page' above to create another month/page for comparison.");
@@ -2802,22 +4137,42 @@ namespace EnvanterSayimApp
 
         private void RenderComparisonTable()
         {
-            var pages = store.CurrentPages;
-            if (pages.Count == 0) return;
+            string p1Name = "";
+            string p2Name = "";
+            List<ComparisonRow> allRows;
 
-            var page1 = pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? pages[0];
-            var page2 = pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? pages[pages.Count - 1];
+            if (IsLaptopMode)
+            {
+                var lPages = store.LaptopTablePages;
+                if (lPages.Count == 0) return;
+                var lp1 = lPages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? lPages[0];
+                var lp2 = lPages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? lPages[lPages.Count - 1];
+                p1Name = AppHelper.GetLaptopPageDisplayName(lp1, IsEN);
+                p2Name = AppHelper.GetLaptopPageDisplayName(lp2, IsEN);
+                allRows = AppHelper.BuildLaptopComparison(lp1, lp2);
 
-            string p1Name = AppHelper.GetPageDisplayName(page1, IsEN, IsLaptopMode);
-            string p2Name = AppHelper.GetPageDisplayName(page2, IsEN, IsLaptopMode);
+                if (lPages.Count >= 2)
+                {
+                    lblCompareNotice.Visible = true;
+                    lblCompareNotice.Text = AppHelper.BuildLaptopSerialDiffText(lp1, lp2, IsEN);
+                }
+            }
+            else
+            {
+                var pages = store.Pages;
+                if (pages.Count == 0) return;
+                var page1 = pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? pages[0];
+                var page2 = pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? pages[pages.Count - 1];
+                p1Name = AppHelper.GetPageDisplayName(page1, IsEN, false);
+                p2Name = AppHelper.GetPageDisplayName(page2, IsEN, false);
+                allRows = AppHelper.BuildComparison(store, page1, page2);
+            }
 
             dgvCompare.Columns["ColProduct"].HeaderText = IsLaptopMode ? T("Laptop Modeli", "Laptop Model") : T("Ürün Adı", "Product Name");
             dgvCompare.Columns["ColQty1"].HeaderText = IsEN ? $"{p1Name} Qty" : $"{p1Name} Miktarı";
             dgvCompare.Columns["ColQty2"].HeaderText = IsEN ? $"{p2Name} Qty" : $"{p2Name} Miktarı";
             dgvCompare.Columns["ColDiff"].HeaderText = T("Fark (+/-)", "Diff (+/-)");
             dgvCompare.Columns["ColStatus"].HeaderText = T("Durum", "Status");
-
-            var allRows = AppHelper.BuildComparison(store, page1, page2);
 
             // KPI Kartlarını güncelle
             int incCount = allRows.Count(x => x.StatusCode == "increase");
@@ -2946,12 +4301,24 @@ namespace EnvanterSayimApp
 
         private void ExportComparisonToExcel()
         {
-            var pages = store.CurrentPages;
-            if (pages.Count == 0) return;
-            var page1 = pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? pages[0];
-            var page2 = pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? pages[pages.Count - 1];
-            string p1Name = AppHelper.GetPageDisplayName(page1, IsEN, IsLaptopMode);
-            string p2Name = AppHelper.GetPageDisplayName(page2, IsEN, IsLaptopMode);
+            string p1Name;
+            string p2Name;
+            if (IsLaptopMode)
+            {
+                if (store.LaptopTablePages.Count == 0) return;
+                var lp1 = store.LaptopTablePages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? store.LaptopTablePages[0];
+                var lp2 = store.LaptopTablePages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? store.LaptopTablePages[store.LaptopTablePages.Count - 1];
+                p1Name = AppHelper.GetLaptopPageDisplayName(lp1, IsEN);
+                p2Name = AppHelper.GetLaptopPageDisplayName(lp2, IsEN);
+            }
+            else
+            {
+                if (store.Pages.Count == 0) return;
+                var page1 = store.Pages.FirstOrDefault(p => p.Id == selectedComparePage1Id) ?? store.Pages[0];
+                var page2 = store.Pages.FirstOrDefault(p => p.Id == selectedComparePage2Id) ?? store.Pages[store.Pages.Count - 1];
+                p1Name = AppHelper.GetPageDisplayName(page1, IsEN, false);
+                p2Name = AppHelper.GetPageDisplayName(page2, IsEN, false);
+            }
 
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
@@ -4389,8 +5756,8 @@ namespace EnvanterSayimApp
                             ExcelHelper.ExportLaptopsToXlsx(store, sfd.FileName);
 
                         MessageBox.Show(
-                            T("Laptop Envanteri başarıyla Excel olarak kaydedildi!\n\n• 1. Sekme (Laptop_Seri_Nolar): Room | Laptop | NO | SERİ NO | DURUM\n• 2. Sekme (Laptop_Matris): Oda x Laptop adet özeti\n\nExcel'de düzenleyip 'Laptop Excel Yükle' ile geri aktarabilirsiniz.",
-                              "Laptop Inventory saved to Excel successfully!\n\n• Sheet 1 (Laptop_Serials): Room | Laptop | NO | SERIAL NO | STATUS\n• Sheet 2 (Laptop_Matrix): Room x Laptop count matrix\n\nEdit in Excel and import back via 'Import Laptop Excel'."),
+                            T("Laptop Envanteri başarıyla Excel olarak kaydedildi!\n\n• 1. Sekme (Laptop_Envanteri): NO | MARKA / MODEL | SERİ NO | KİŞİ / ODA | DURUM | NOT\n• 2. Sekme (Model_Ozeti): Model ve Durum bazlı özet tablo\n\nExcel'de düzenleyip 'Laptop Excel Yükle' ile geri aktarabilirsiniz.",
+                              "Laptop Inventory saved to Excel successfully!\n\n• Sheet 1 (Laptop_Inventory): NO | BRAND / MODEL | SERIAL NO | PERSON / ROOM | STATUS | NOTE\n• Sheet 2 (Model_Summary): Summary grouped by Model & Status\n\nEdit in Excel and import back via 'Import Laptop Excel'."),
                             T("Laptop Excel Kaydedildi", "Laptop Excel Saved"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -4424,17 +5791,13 @@ namespace EnvanterSayimApp
 
                     try
                     {
-                        var res = ExcelHelper.ImportLaptopsFromExcelOrCsv(store, ofd.FileName, replaceExisting);
-                        if (store.CurrentRooms.Count > 0 && (currentRoomId == null || !store.CurrentRooms.Any(r => r.Id == currentRoomId)))
-                        {
-                            currentRoomId = store.CurrentRooms[0].Id;
-                        }
+                        var res = ExcelHelper.ImportLaptopTableFromExcelOrCsv(store, ofd.FileName, replaceExisting);
                         AppHelper.SaveStore(store);
                         RefreshAll();
 
                         MessageBox.Show(
-                            T($"Laptop Envanteri Excel listesi başarıyla yüklendi!\n\n• İşlenen Oda Sayısı: {res.RoomsImported}\n• Yeni Eklenen Laptop Seri No: {res.SerialsImported}\n• Güncellenen Seri No: {res.SerialsUpdated}\n• Güncellenen Adet Hücresi: {res.CellEntriesUpdated}\n• Yeni Laptop Modeli: {res.ProductsAdded}",
-                              $"Laptop Inventory Excel list imported successfully!\n\n• Rooms Processed: {res.RoomsImported}\n• New Serial Numbers Added: {res.SerialsImported}\n• Existing Serials Updated: {res.SerialsUpdated}\n• Count Cells Updated: {res.CellEntriesUpdated}\n• New Laptop Models Added: {res.ProductsAdded}"),
+                            T($"Laptop Envanteri Excel listesi başarıyla yüklendi!\n\n• Yeni Eklenen Laptop Satırı: {res.SerialsImported}\n• Güncellenen Kayıt: {res.SerialsUpdated}",
+                              $"Laptop Inventory Excel imported successfully!\n\n• New Laptop Rows Added: {res.SerialsImported}\n• Existing Records Updated: {res.SerialsUpdated}"),
                             T("Laptop Excel Yüklendi", "Laptop Excel Imported"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -4468,13 +5831,24 @@ namespace EnvanterSayimApp
                 MessageBoxIcon.Warning);
             if (res == DialogResult.Yes)
             {
-                AppHelper.ClearImageCache();
-                store.CurrentRooms.Clear();
-                store.CurrentPages.Clear();
-                store.CurrentProducts.Clear();
-                store.CurrentActivePageId = "";
-                AppHelper.EnsureCurrentMonthPage(store, null, true);
-                currentRoomId = null;
+                if (IsLaptopMode)
+                {
+                    CancelLaptopRecordEdit();
+                    store.LaptopRecords.Clear();
+                    store.LaptopTablePages.Clear();
+                    store.LaptopTableActivePageId = "";
+                    AppHelper.EnsureCurrentMonthPage(store, null, true);
+                }
+                else
+                {
+                    AppHelper.ClearImageCache();
+                    store.Rooms.Clear();
+                    store.Pages.Clear();
+                    store.Products.Clear();
+                    store.ActivePageId = "";
+                    AppHelper.EnsureCurrentMonthPage(store, null, true);
+                    currentRoomId = null;
+                }
                 AppHelper.SaveStore(store);
                 RefreshAll();
             }

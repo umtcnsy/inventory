@@ -78,16 +78,16 @@ namespace EnvanterSayimApp
         }
 
         // =====================================================================
-        // 1B. LAPTOP ENVANTERİ İÇİN AYRI .XLSX VE .CSV EXPORT
+        // 1B. LAPTOP ENVANTERİ TABLOSU İÇİN AYRI .XLSX VE .CSV EXPORT
         // =====================================================================
         public static void ExportLaptopsToXlsx(InventoryStore store, string filePath, RoomData filterRoom = null, ProductItem filterProduct = null)
         {
             AppHelper.SyncActivePageRooms(store);
             bool isEn = store.Language == "en";
-            var rows = BuildLaptopSheetRows(store, filterRoom, filterProduct);
 
             if (filterRoom != null || filterProduct != null)
             {
+                var rowsSingle = BuildLaptopSheetRows(store, filterRoom, filterProduct);
                 string sheetName = SanitizeSheetName(isEn ? "Laptop_List" : "Laptop_Listesi");
                 WriteXlsxSafely(filePath, zip =>
                 {
@@ -96,15 +96,16 @@ namespace EnvanterSayimApp
                     WriteZipText(zip, "xl/workbook.xml", BuildSingleSheetWorkbookXml(sheetName));
                     WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
                     WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
-                    WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
+                    WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rowsSingle, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
                 });
                 return;
             }
 
-            // Tam Laptop Envanteri dışa aktarımı: 1) Seri No Tablosu + 2) Oda x Laptop Matrisi
-            string sheet1Name = SanitizeSheetName(isEn ? "Laptop_Serials" : "Laptop_Seri_Nolar");
-            string sheet2Name = SanitizeSheetName(isEn ? "Laptop_Matrix" : "Laptop_Matris");
-            var matrixRows = BuildMatrixRows(store.LaptopProducts ?? new List<ProductItem>(), store.LaptopRooms ?? new List<RoomData>(), isEn);
+            // Tam Laptop Envanteri Tablosu: 1) Laptop_Envanteri + 2) Model_Ozeti
+            string sheet1Name = SanitizeSheetName(isEn ? "Laptop_Inventory" : "Laptop_Envanteri");
+            string sheet2Name = SanitizeSheetName(isEn ? "Model_Summary" : "Model_Ozeti");
+            var tableRows = BuildLaptopTableRows(store);
+            var summaryRows = BuildLaptopSummarySheetRows(store);
 
             WriteXlsxSafely(filePath, zip =>
             {
@@ -113,15 +114,17 @@ namespace EnvanterSayimApp
                 WriteZipText(zip, "xl/workbook.xml", BuildWorkbookXml(sheet1Name, sheet2Name));
                 WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildWorkbookRelsXml());
                 WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
-                WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
-                WriteZipText(zip, "xl/worksheets/sheet2.xml", BuildWorksheetXml(matrixRows, new[] { 20.0 }, 18.0));
+                WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(tableRows, new[] { 7.0, 24.0, 26.0, 24.0, 16.0, 26.0, 14.0 }, 18.0));
+                WriteZipText(zip, "xl/worksheets/sheet2.xml", BuildWorksheetXml(summaryRows, new[] { 26.0, 12.0, 12.0, 14.0, 12.0, 18.0 }, 16.0));
             });
         }
 
         public static void ExportLaptopsToCsv(InventoryStore store, string filePath, RoomData filterRoom = null, ProductItem filterProduct = null)
         {
             AppHelper.SyncActivePageRooms(store);
-            var rows = BuildLaptopSheetRows(store, filterRoom, filterProduct);
+            var rows = (filterRoom != null || filterProduct != null)
+                ? BuildLaptopSheetRows(store, filterRoom, filterProduct)
+                : BuildLaptopTableRows(store);
             var sb = new StringBuilder();
             foreach (var row in rows)
             {
@@ -133,6 +136,92 @@ namespace EnvanterSayimApp
                 sb.AppendLine(string.Join(";", cells));
             }
             WriteTextSafely(filePath, sb.ToString(), new UTF8Encoding(true));
+        }
+
+        private static List<List<object>> BuildLaptopTableRows(InventoryStore store)
+        {
+            bool isEn = store.Language == "en";
+            var rows = new List<List<object>>
+            {
+                new List<object>
+                {
+                    "NO",
+                    isEn ? "BRAND / MODEL" : "MARKA / MODEL",
+                    isEn ? "SERIAL NO" : "SERİ NO",
+                    isEn ? "PERSON / ROOM" : "KİŞİ / ODA",
+                    isEn ? "STATUS" : "DURUM",
+                    isEn ? "NOTE" : "NOT",
+                    isEn ? "DATE" : "TARİH"
+                }
+            };
+
+            var records = store.LaptopRecords ?? new List<LaptopRecord>();
+            if (records.Count == 0)
+            {
+                rows.Add(new List<object> { 1, "dell laptop", "", "", isEn ? "Active" : "Aktif", "", DateTime.Now.ToString("yyyy-MM-dd") });
+                return rows;
+            }
+
+            for (int i = 0; i < records.Count; i++)
+            {
+                var r = records[i];
+                rows.Add(new List<object>
+                {
+                    i + 1,
+                    r.BrandModel ?? "",
+                    r.SerialNo ?? "",
+                    r.AssignedTo ?? "",
+                    AppHelper.LocalizeText(r.Status ?? "Aktif", isEn),
+                    r.Notes ?? "",
+                    r.UpdatedAt ?? ""
+                });
+            }
+            return rows;
+        }
+
+        private static List<List<object>> BuildLaptopSummarySheetRows(InventoryStore store)
+        {
+            bool isEn = store.Language == "en";
+            var rows = new List<List<object>>
+            {
+                new List<object>
+                {
+                    isEn ? "BRAND / MODEL" : "MARKA / MODEL",
+                    isEn ? "TOTAL" : "TOPLAM",
+                    isEn ? "ACTIVE" : "AKTİF",
+                    isEn ? "ASSIGNED" : "ZİMMETLİ",
+                    isEn ? "IN STOCK" : "DEPODA",
+                    isEn ? "BROKEN / SERVICE" : "ARIZALI / SERVİS"
+                }
+            };
+
+            Func<string, string, bool> isCat = (raw, cat) =>
+            {
+                string s = (raw ?? "").Trim().ToLowerInvariant();
+                if (cat == "active") return s == "aktif" || s == "active" || s == "çalışıyor" || s == "working";
+                if (cat == "assigned") return s.Contains("zimmet") || s.Contains("assign") || s.Contains("kullanım");
+                if (cat == "stock") return s.Contains("depo") || s.Contains("stock") || s.Contains("yedek");
+                if (cat == "broken") return s.Contains("arız") || s.Contains("bozuk") || s.Contains("servis") || s.Contains("broken") || s.Contains("repair");
+                return false;
+            };
+
+            var groups = (store.LaptopRecords ?? new List<LaptopRecord>())
+                .GroupBy(r => string.IsNullOrWhiteSpace(r.BrandModel) ? "Laptop" : r.BrandModel.Trim(), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var g in groups)
+            {
+                rows.Add(new List<object>
+                {
+                    g.Key,
+                    g.Count(),
+                    g.Count(x => isCat(x.Status, "active")),
+                    g.Count(x => isCat(x.Status, "assigned")),
+                    g.Count(x => isCat(x.Status, "stock")),
+                    g.Count(x => isCat(x.Status, "broken"))
+                });
+            }
+            return rows;
         }
 
         // =====================================================================
@@ -522,7 +611,7 @@ namespace EnvanterSayimApp
             AppHelper.SyncActivePageRooms(store);
             if (store.IsLaptopMode)
             {
-                return ImportLaptopsFromExcelOrCsv(store, filePath, replaceExistingRooms);
+                return ImportLaptopTableFromExcelOrCsv(store, filePath, replaceExistingRooms);
             }
 
             var allSheets = ReadAnySpreadsheetSheets(filePath);
@@ -870,6 +959,150 @@ namespace EnvanterSayimApp
                 return true;
             }
             return false;
+        }
+
+        // =====================================================================
+        // 2C. DOĞRUDAN LAPTOP ENVANTERİ TABLOSU (.XLSX / .XLSM / .XLS / .CSV) IMPORT
+        //     Sütunlar: NO | MARKA / MODEL | SERİ NO | KİŞİ / ODA | DURUM | NOT | TARİH
+        //     (Eski Room | Laptop | NO | SERİ NO | DURUM formatını da tam destekler!)
+        // =====================================================================
+        public static ExcelImportResult ImportLaptopTableFromExcelOrCsv(InventoryStore store, string filePath, bool replaceExisting)
+        {
+            AppHelper.SyncActivePageRooms(store);
+            var allSheets = ReadAnySpreadsheetSheets(filePath);
+            if (allSheets.Count == 0)
+                throw new Exception("Dosyada okunabilir laptop verisi bulunamadı.");
+
+            if (store.LaptopRecords == null) store.LaptopRecords = new List<LaptopRecord>();
+            var backup = replaceExisting ? AppHelper.CloneLaptopRecords(store.LaptopRecords) : null;
+            if (replaceExisting) store.LaptopRecords.Clear();
+
+            var result = new ExcelImportResult();
+            string today = DateTime.Now.ToString("yyyy-MM-dd");
+
+            foreach (var sheetRows in allSheets)
+            {
+                if (sheetRows == null || sheetRows.Count < 2) continue;
+
+                // İlk 12 satırda en iyi başlık satırını bul
+                int headerRowIdx = -1;
+                int limit = Math.Min(sheetRows.Count, 12);
+                for (int r = 0; r < limit; r++)
+                {
+                    var norm = sheetRows[r].Select(h => NormalizeHeader(CleanCell(h))).ToList();
+                    if (FindSerialColumnIndex(norm) >= 0 || FindLaptopModelColIndex(norm) >= 0)
+                    {
+                        // "Model_Ozeti" özet sekmesini atla (TOPLAM + AKTIF başlığı olan)
+                        if (norm.Contains("TOPLAM") && norm.Contains("AKTIF")) { headerRowIdx = -2; break; }
+                        if (norm.Contains("TOTAL") && norm.Contains("ACTIVE")) { headerRowIdx = -2; break; }
+                        headerRowIdx = r;
+                        break;
+                    }
+                }
+                if (headerRowIdx == -2) continue;
+                if (headerRowIdx < 0) headerRowIdx = FindBestHeaderRow(sheetRows);
+                if (headerRowIdx < 0 || headerRowIdx >= sheetRows.Count - 1) continue;
+
+                var normHeader = sheetRows[headerRowIdx].Select(h => NormalizeHeader(CleanCell(h))).ToList();
+                if (normHeader.Count(h => !string.IsNullOrEmpty(h)) < 2) continue;
+
+                int serialCol = FindSerialColumnIndex(normHeader);
+                int modelCol = FindLaptopModelColIndex(normHeader);
+                int assignedCol = FindLaptopAssignedColIndex(normHeader);
+                int statusCol = normHeader.FindIndex(h => h == "DURUM" || h == "STATUS");
+                int noteCol = normHeader.FindIndex(h => h == "NOT" || h == "NOTE" || h == "NOTES" || h == "ACIKLAMA" || h == "DESCRIPTION");
+                int dateCol = normHeader.FindIndex(h => h == "TARIH" || h == "DATE" || h == "GUNCELLEME");
+
+                if (serialCol < 0 && modelCol < 0) continue;
+
+                for (int r = headerRowIdx + 1; r < sheetRows.Count; r++)
+                {
+                    var row = sheetRows[r];
+                    if (row == null || row.Count == 0) continue;
+
+                    string model = (modelCol >= 0 && modelCol < row.Count) ? CleanCell(row[modelCol]) : "";
+                    string serial = (serialCol >= 0 && serialCol < row.Count) ? CleanCell(row[serialCol]) : "";
+                    string assigned = (assignedCol >= 0 && assignedCol < row.Count) ? CleanCell(row[assignedCol]) : "";
+                    string status = (statusCol >= 0 && statusCol < row.Count) ? CleanCell(row[statusCol]) : "";
+                    string note = (noteCol >= 0 && noteCol < row.Count) ? CleanCell(row[noteCol]) : "";
+                    string dt = (dateCol >= 0 && dateCol < row.Count) ? CleanCell(row[dateCol]) : "";
+
+                    if (serial == "—" || serial == "-") serial = "";
+                    if (assigned == "—" || assigned == "-") assigned = "";
+
+                    // Boş satırları atla
+                    if (string.IsNullOrWhiteSpace(model) && string.IsNullOrWhiteSpace(serial)) continue;
+                    string nmCheck = NormalizeHeader(model);
+                    if (nmCheck == "TOPLAM" || nmCheck == "TOTAL" || nmCheck == "MARKA / MODEL" || nmCheck == "BRAND / MODEL") continue;
+
+                    if (string.IsNullOrWhiteSpace(model)) model = "Laptop";
+                    if (string.IsNullOrWhiteSpace(status)) status = store.Language == "en" ? "Active" : "Aktif";
+                    if (string.IsNullOrWhiteSpace(dt)) dt = today;
+
+                    LaptopRecord existing = null;
+                    if (!string.IsNullOrWhiteSpace(serial))
+                    {
+                        existing = store.LaptopRecords.FirstOrDefault(x =>
+                            !string.IsNullOrWhiteSpace(x.SerialNo) &&
+                            x.SerialNo.Trim().Equals(serial, StringComparison.OrdinalIgnoreCase));
+                    }
+
+                    if (existing != null)
+                    {
+                        existing.BrandModel = model;
+                        if (!string.IsNullOrWhiteSpace(assigned)) existing.AssignedTo = assigned;
+                        existing.Status = status;
+                        if (!string.IsNullOrWhiteSpace(note)) existing.Notes = note;
+                        existing.UpdatedAt = dt;
+                        result.SerialsUpdated++;
+                    }
+                    else
+                    {
+                        store.LaptopRecords.Add(new LaptopRecord
+                        {
+                            Id = "lap_" + Guid.NewGuid().ToString("N").Substring(0, 10),
+                            BrandModel = model,
+                            SerialNo = serial,
+                            AssignedTo = assigned,
+                            Status = status,
+                            Notes = note,
+                            UpdatedAt = dt
+                        });
+                        result.SerialsImported++;
+                    }
+                }
+            }
+
+            if (result.SerialsImported == 0 && result.SerialsUpdated == 0)
+            {
+                if (replaceExisting && backup != null)
+                {
+                    store.LaptopRecords.Clear();
+                    store.LaptopRecords.AddRange(backup);
+                }
+                throw new Exception("Dosyada içe aktarılacak laptop satırı bulunamadı.\n\nÖrnek sütunlar:\nNO | MARKA / MODEL | SERİ NO | KİŞİ / ODA | DURUM | NOT");
+            }
+
+            AppHelper.SyncActivePageRooms(store);
+            return result;
+        }
+
+        private static int FindLaptopModelColIndex(List<string> normHeader)
+        {
+            return normHeader.FindIndex(h =>
+                h == "MARKA / MODEL" || h == "MARKA/MODEL" || h == "BRAND / MODEL" || h == "BRAND/MODEL" ||
+                h == "LAPTOP" || h == "LAPTOP MODEL" || h == "MODEL" || h == "MARKA" || h == "BRAND" ||
+                h == "PC" || h == "BILGISAYAR" || h == "CIHAZ" || h == "DEVICE" ||
+                h == "PRODUCT" || h == "URUN" || h == "URUN ADI");
+        }
+
+        private static int FindLaptopAssignedColIndex(List<string> normHeader)
+        {
+            return normHeader.FindIndex(h =>
+                h == "KISI / ODA" || h == "KISI/ODA" || h == "PERSON / ROOM" || h == "PERSON/ROOM" ||
+                h == "KISI" || h == "PERSON" || h == "KULLANICI" || h == "USER" || h == "OWNER" ||
+                h == "ZIMMET" || h == "ZIMMETLI" || h == "ASSIGNED" || h == "ASSIGNED TO" ||
+                h == "DEPARTMAN" || h == "DEPARTMENT" || h == "ROOM" || h == "ODA" || h == "ODA ADI" || h == "LOCATION" || h == "LOKASYON");
         }
 
         // =====================================================================

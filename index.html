@@ -384,6 +384,9 @@
       <!-- KPI Özeti -->
       <div id="compareKpiGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
 
+      <!-- Laptop Seri No Fark Özeti (Sadece Laptop Envanteri Karşılaştırmasında Görünür) -->
+      <div id="compareSerialDiffBanner" class="hidden p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 space-y-1"></div>
+
       <!-- Karşılaştırma Tablosu -->
       <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
@@ -398,6 +401,97 @@
               </tr>
             </thead>
             <tbody id="compareTableBody" class="divide-y divide-slate-200 dark:divide-slate-700 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. GÖRÜNÜM: TAMAMEN AYRI LAPTOP ENVANTERİ TABLOSU (NO | MODEL | SERİ NO | KİŞİ / ODA | DURUM | NOT) -->
+    <section id="view-laptop-table" class="hidden space-y-4">
+      <!-- KPI Durum Kartları (Tıklayınca Hızlı Filtreler) -->
+      <div id="laptopTableKpiGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5"></div>
+
+      <!-- Hızlı Satır Ekleme / Düzenleme Çubuğu -->
+      <form onsubmit="saveLaptopTableRecord(event)" class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="lblLapFormTitleWeb" class="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-theme-secondary">Yeni Laptop Kaydı Ekle</h2>
+          <button id="btnLapCancelEditWeb" type="button" onclick="cancelLaptopTableEdit()" class="hidden px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200">İptal</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+          <div class="lg:col-span-3">
+            <label id="lblLapModelWeb" class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">MARKA / MODEL *</label>
+            <input id="lapModelInput" list="lapModelSuggestions" type="text" placeholder="Örn: Dell Latitude 5540" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-xs sm:text-sm font-bold focus:outline-none" />
+            <datalist id="lapModelSuggestions"></datalist>
+          </div>
+          <div class="lg:col-span-3">
+            <label id="lblLapSerialWeb" class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">SERİ NO *</label>
+            <input id="lapSerialInput" type="text" placeholder="Örn: SN-DL-88412" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-xs sm:text-sm font-mono font-bold focus:outline-none" />
+          </div>
+          <div class="lg:col-span-2">
+            <label id="lblLapAssignedWeb" class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">KİŞİ / ODA</label>
+            <input id="lapAssignedInput" list="lapAssignedSuggestions" type="text" placeholder="Örn: Ahmet / IT" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-xs sm:text-sm focus:outline-none" />
+            <datalist id="lapAssignedSuggestions"></datalist>
+          </div>
+          <div class="lg:col-span-2">
+            <label id="lblLapStatusWeb" class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">DURUM</label>
+            <input id="lapStatusInput" list="lapStatusSuggestions" type="text" value="Aktif" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-xl text-xs sm:text-sm font-bold focus:outline-none" />
+            <datalist id="lapStatusSuggestions">
+              <option value="Aktif"></option>
+              <option value="Zimmetli"></option>
+              <option value="Depoda"></option>
+              <option value="Arızalı"></option>
+              <option value="Serviste"></option>
+            </datalist>
+          </div>
+          <div class="lg:col-span-2 flex flex-col justify-end">
+            <button id="btnLapSaveWeb" type="submit" class="w-full py-2 px-3 rounded-xl btn-primary font-extrabold text-xs sm:text-sm shadow-sm transition">+ Ekle</button>
+          </div>
+        </div>
+        <div>
+          <input id="lapNotesInput" type="text" placeholder="Not / Açıklama (İsteğe bağlı: şarj aleti, ekran notu vb.)" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-xs focus:outline-none" />
+        </div>
+      </form>
+
+      <!-- Arama & Filtre Çubuğu -->
+      <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center justify-between">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input id="lapTableSearchInput" type="text" oninput="renderLaptopTableRowsWeb()" placeholder="Seri No, Kişi, Model, Durum veya Not ara..." class="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-xl text-xs sm:text-sm focus:outline-none shadow-xs" />
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="lapStatusFilterSelect" onchange="renderLaptopTableRowsWeb()" class="flex-1 sm:flex-none px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white rounded-xl text-xs font-bold focus:outline-none">
+            <option value="all">Tüm Durumlar</option>
+            <option value="active">Aktif</option>
+            <option value="assigned">Zimmetli</option>
+            <option value="stock">Depoda</option>
+            <option value="broken">Arızalı / Serviste</option>
+          </select>
+          <select id="lapModelFilterSelect" onchange="renderLaptopTableRowsWeb()" class="flex-1 sm:flex-none px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white rounded-xl text-xs font-bold focus:outline-none">
+            <option value="all">Tüm Modeller</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between px-1">
+        <span id="lblLapShownWeb" class="text-xs font-bold text-theme-secondary">0 Laptop</span>
+      </div>
+
+      <!-- TAM EKRAN ÇERÇEVELİ LAPTOP ENVANTER TABLOSU -->
+      <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-left min-w-[680px]">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-900/80 border-b-2 border-slate-300 dark:border-slate-600 text-[11px] sm:text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                <th class="py-3 px-3 text-center w-12 border-r border-slate-200 dark:border-slate-700">NO</th>
+                <th id="thLapModelWeb" class="py-3 px-3 border-r border-slate-200 dark:border-slate-700">MARKA / MODEL</th>
+                <th id="thLapSerialWeb" class="py-3 px-3 border-r border-slate-200 dark:border-slate-700">SERİ NO</th>
+                <th id="thLapAssignedWeb" class="py-3 px-3 border-r border-slate-200 dark:border-slate-700">KİŞİ / ODA</th>
+                <th id="thLapStatusWeb" class="py-3 px-3 text-center border-r border-slate-200 dark:border-slate-700">DURUM</th>
+                <th id="thLapNotesWeb" class="py-3 px-3 border-r border-slate-200 dark:border-slate-700">NOT</th>
+                <th id="thLapActionsWeb" class="py-3 px-3 text-center w-24">İŞLEM</th>
+              </tr>
+            </thead>
+            <tbody id="laptopTableBodyWeb" class="divide-y divide-slate-200 dark:divide-slate-700 text-xs sm:text-sm"></tbody>
           </table>
         </div>
       </div>
@@ -880,6 +974,14 @@
       laptop:  { activePageId: '', currentRoomId: null, pages: [], rooms: [], products: [] }
     };
 
+    const laptopTable = {
+      migrated: false,
+      activePageId: '',
+      records: [],
+      pages: []
+    };
+    let editingLaptopTableId = null;
+
     const state = {
       darkMode: true,
       language: 'tr', // 'tr' | 'en'
@@ -935,6 +1037,7 @@
       if (val.toLowerCase() === 'depoda') return 'In Stock';
       if (val.toLowerCase() === 'arızalı') return 'Broken';
       if (val.toLowerCase() === 'zimmetli') return 'Assigned';
+      if (val.toLowerCase() === 'serviste') return 'In Service';
       val = val.replace(/kablosuz klavye/ig, 'wireless keyboard');
       val = val.replace(/kablolu klavye/ig, 'wired keyboard');
       val = val.replace(/kablosuz mouse/ig, 'wireless mouse');
@@ -1056,7 +1159,135 @@
         const active = b.pages.find(p => p.id === b.activePageId);
         if (active) active.rooms = b.rooms;
       });
+      if (!Array.isArray(laptopTable.pages)) laptopTable.pages = [];
+      if (!Array.isArray(laptopTable.records)) laptopTable.records = [];
+      const activeLapPg = laptopTable.pages.find(p => p.id === laptopTable.activePageId);
+      if (activeLapPg) activeLapPg.records = laptopTable.records;
       syncProductNameSnapshots();
+    }
+
+    function cloneLaptopRecordsJS(src) {
+      return (src || []).map(r => ({
+        id: r.id || ('lap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        brandModel: r.brandModel || '',
+        serialNo: r.serialNo || '',
+        assignedTo: r.assignedTo || '',
+        status: r.status || 'Aktif',
+        notes: r.notes || '',
+        updatedAt: r.updatedAt || new Date().toISOString().slice(0, 10)
+      }));
+    }
+
+    function convertRoomsToLaptopRecordsJS(rooms, lapProds) {
+      const pMap = {};
+      (lapProds || []).forEach(p => { pMap[p.id] = p.name; });
+      const today = new Date().toISOString().slice(0, 10);
+      const records = [];
+      (rooms || []).forEach(r => {
+        Object.keys(r.items || {}).forEach(pid => {
+          const model = pMap[pid] || (r.itemNames && r.itemNames[pid]) || '';
+          if (!model) return;
+          const srList = (r.serials && Array.isArray(r.serials[pid])) ? r.serials[pid] : [];
+          const qty = Number(r.items[pid]) || 0;
+          if (srList.length > 0) {
+            srList.forEach(sr => {
+              records.push({
+                id: 'lap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                brandModel: model,
+                serialNo: sr.serialNo || '',
+                assignedTo: r.name || '',
+                status: sr.status || 'Aktif',
+                notes: '',
+                updatedAt: today
+              });
+            });
+          } else if (qty > 0) {
+            records.push({
+              id: 'lap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              brandModel: model,
+              serialNo: '',
+              assignedTo: r.name || '',
+              status: 'Aktif',
+              notes: qty > 1 ? `Önceki adet: ${qty}` : '',
+              updatedAt: today
+            });
+          }
+        });
+      });
+      return records;
+    }
+
+    function migrateLaptopTableJS() {
+      if (laptopTable.migrated) return false;
+      if (laptopTable.pages.length === 0 && laptopTable.records.length === 0) {
+        const lap = inventoryBuckets.laptop;
+        if ((lap.pages || []).length > 0) {
+          lap.pages.forEach(pg => {
+            laptopTable.pages.push({
+              id: 'ltp_' + (pg.id || Math.random().toString(36).slice(2, 8)),
+              name: pg.name || '',
+              monthKey: pg.monthKey || '',
+              createdAt: pg.createdAt || new Date().toISOString(),
+              records: convertRoomsToLaptopRecordsJS(pg.rooms, lap.products)
+            });
+          });
+          const matched = laptopTable.pages.find(p => p.id === 'ltp_' + lap.activePageId) || laptopTable.pages[laptopTable.pages.length - 1];
+          if (matched) {
+            laptopTable.activePageId = matched.id;
+            laptopTable.records = matched.records;
+          }
+        } else if ((lap.rooms || []).length > 0) {
+          laptopTable.records = convertRoomsToLaptopRecordsJS(lap.rooms, lap.products);
+        }
+      }
+      laptopTable.migrated = true;
+      return true;
+    }
+
+    function ensureCurrentLaptopMonthPageJS(activateCurrentMonth = true, nowOverride = null) {
+      if (!Array.isArray(laptopTable.pages)) laptopTable.pages = [];
+      if (!Array.isArray(laptopTable.records)) laptopTable.records = [];
+      const now = nowOverride || new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const defaultTrName = getDefaultMonthlyPageName(now, false, true);
+
+      if (laptopTable.pages.length === 0) {
+        const first = {
+          id: 'ltp_' + monthKey.replace('-', '_'),
+          name: defaultTrName,
+          monthKey,
+          createdAt: now.toISOString(),
+          records: cloneLaptopRecordsJS(laptopTable.records)
+        };
+        laptopTable.pages.push(first);
+        laptopTable.activePageId = first.id;
+        laptopTable.records = first.records;
+        return first;
+      }
+
+      let curPage = laptopTable.pages.find(p => p.monthKey === monthKey);
+      if (!curPage) {
+        const src =
+          [...laptopTable.pages].reverse().find(p => p.monthKey && (p.records || []).length > 0) ||
+          [...laptopTable.pages].reverse().find(p => (p.records || []).length > 0) ||
+          laptopTable.pages[laptopTable.pages.length - 1];
+        curPage = {
+          id: 'ltp_' + monthKey.replace('-', '_'),
+          name: defaultTrName,
+          monthKey,
+          createdAt: now.toISOString(),
+          records: cloneLaptopRecordsJS(src ? src.records : laptopTable.records)
+        };
+        laptopTable.pages.push(curPage);
+      }
+
+      const target = activateCurrentMonth
+        ? curPage
+        : (laptopTable.pages.find(p => p.id === laptopTable.activePageId) || curPage);
+      if (!Array.isArray(target.records)) target.records = [];
+      laptopTable.activePageId = target.id;
+      laptopTable.records = target.records;
+      return target;
     }
 
     function extractLaptopRoomsInPlaceJS(generalRooms, laptopIds) {
@@ -1182,6 +1413,7 @@
         lap.rooms = [{ id: 'lr_inventory', name: 'inventory', note: 'Laptop Envanter Odası', items: {}, serials: {}, itemNames: {} }];
         changed = true;
       }
+      if (migrateLaptopTableJS()) changed = true;
       syncProductNameSnapshots();
       return changed;
     }
@@ -1238,9 +1470,10 @@
 
     function ensureCurrentMonthPage(activateCurrentMonth = true, nowOverride = null) {
       const genPage = ensureCurrentMonthPageForBucket(inventoryBuckets.general, false, activateCurrentMonth, nowOverride);
-      const lapPage = ensureCurrentMonthPageForBucket(inventoryBuckets.laptop, true, activateCurrentMonth, nowOverride);
+      ensureCurrentMonthPageForBucket(inventoryBuckets.laptop, true, activateCurrentMonth, nowOverride);
+      const lapTablePage = ensureCurrentLaptopMonthPageJS(activateCurrentMonth, nowOverride);
       syncProductNameSnapshots();
-      return isLaptopMode() ? lapPage : genPage;
+      return isLaptopMode() ? lapTablePage : genPage;
     }
 
     async function switchInventoryMode(mode) {
@@ -1248,16 +1481,32 @@
       if (state.activeInventoryType === next) return;
       syncActivePageRooms();
       state.activeInventoryType = next;
-      selectedComparePage1Id = '';
-      selectedComparePage2Id = '';
-      if (state.currentRoomId && !state.rooms.some(r => r.id === state.currentRoomId)) {
+      if (next === 'laptop') {
+        if (state.activeTab !== 'compare') state.activeTab = 'rooms';
+        cancelLaptopTableEdit();
+      } else if (state.currentRoomId && !state.rooms.some(r => r.id === state.currentRoomId)) {
         state.currentRoomId = null;
       }
+      selectedComparePage1Id = '';
+      selectedComparePage2Id = '';
       await saveState();
       renderAll();
     }
 
     async function switchInventoryPage(pageId) {
+      if (isLaptopMode()) {
+        if (laptopTable.activePageId === pageId) return;
+        syncActivePageRooms();
+        const target = laptopTable.pages.find(p => p.id === pageId);
+        if (!target) return;
+        if (!Array.isArray(target.records)) target.records = [];
+        laptopTable.activePageId = target.id;
+        laptopTable.records = target.records;
+        cancelLaptopTableEdit();
+        await saveState();
+        renderAll();
+        return;
+      }
       if (state.activePageId === pageId) return;
       syncActivePageRooms();
       const target = state.pages.find(p => p.id === pageId);
@@ -1272,7 +1521,9 @@
 
     function openNewPageModal() {
       editingPageId = null;
-      document.getElementById('pageModalTitle').textContent = T('Yeni Envanter Sayfası Ekle', 'Add New Inventory Page');
+      document.getElementById('pageModalTitle').textContent = isLaptopMode()
+        ? T('Yeni Laptop Envanteri Sayfası', 'Add New Laptop Inventory Page')
+        : T('Yeni Envanter Sayfası Ekle', 'Add New Inventory Page');
       document.getElementById('pageNameInput').value = '';
       document.getElementById('pageCopyModeWrap').classList.remove('hidden');
       const firstRadio = document.querySelector('input[name="pageCopyMode"][value="copy_with_qty"]');
@@ -1283,7 +1534,9 @@
     }
 
     function openRenamePageModal() {
-      const active = state.pages.find(p => p.id === state.activePageId);
+      const active = isLaptopMode()
+        ? laptopTable.pages.find(p => p.id === laptopTable.activePageId)
+        : state.pages.find(p => p.id === state.activePageId);
       if (!active) return;
       editingPageId = active.id;
       document.getElementById('pageModalTitle').textContent = T('Sayfa Adını Düzenle', 'Rename Page');
@@ -1304,7 +1557,27 @@
       const name = (document.getElementById('pageNameInput').value || '').trim();
       if (!name) return;
 
-      if (editingPageId) {
+      if (isLaptopMode()) {
+        if (editingPageId) {
+          const pg = laptopTable.pages.find(p => p.id === editingPageId);
+          if (pg) pg.name = name;
+        } else {
+          syncActivePageRooms();
+          const mode = document.querySelector('input[name="pageCopyMode"]:checked')?.value || 'copy_with_qty';
+          const copyRows = mode !== 'empty';
+          const created = {
+            id: 'ltp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            name,
+            monthKey: '',
+            createdAt: new Date().toISOString(),
+            records: copyRows ? cloneLaptopRecordsJS(laptopTable.records) : []
+          };
+          laptopTable.pages.push(created);
+          laptopTable.activePageId = created.id;
+          laptopTable.records = created.records;
+          cancelLaptopTableEdit();
+        }
+      } else if (editingPageId) {
         const pg = state.pages.find(p => p.id === editingPageId);
         if (pg) pg.name = name;
       } else {
@@ -1334,10 +1607,25 @@
     }
 
     async function deleteActivePage() {
+      if (isLaptopMode()) {
+        if (laptopTable.pages.length <= 1) return;
+        const active = laptopTable.pages.find(p => p.id === laptopTable.activePageId);
+        if (!active) return;
+        const disp = getPageDisplayName(active, true);
+        if (!confirm(T(`"${disp}" laptop sayfasını silmek istediğinize emin misiniz?`, `Delete laptop page "${disp}"?`))) return;
+        laptopTable.pages = laptopTable.pages.filter(p => p.id !== active.id);
+        const next = laptopTable.pages[laptopTable.pages.length - 1];
+        laptopTable.activePageId = next.id;
+        laptopTable.records = next.records;
+        cancelLaptopTableEdit();
+        await saveState();
+        renderAll();
+        return;
+      }
       if (state.pages.length <= 1) return;
       const active = state.pages.find(p => p.id === state.activePageId);
       if (!active) return;
-      const disp = getPageDisplayName(active);
+      const disp = getPageDisplayName(active, false);
       if (!confirm(T(`"${disp}" sayfasını silmek istediğinize emin misiniz?`, `Delete page "${disp}"?`))) return;
 
       state.pages = state.pages.filter(p => p.id !== active.id);
@@ -1352,9 +1640,11 @@
     function renderPagesBar() {
       const container = document.getElementById('pagesPillsContainer');
       if (!container) return;
-      container.innerHTML = state.pages.map(pg => {
-        const active = pg.id === state.activePageId;
-        const disp = getPageDisplayName(pg);
+      const list = isLaptopMode() ? laptopTable.pages : state.pages;
+      const activeId = isLaptopMode() ? laptopTable.activePageId : state.activePageId;
+      container.innerHTML = (list || []).map(pg => {
+        const active = pg.id === activeId;
+        const disp = getPageDisplayName(pg, isLaptopMode());
         return `
           <button type="button" onclick="switchInventoryPage('${pg.id}')" class="px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition shrink-0 flex items-center gap-1.5 ${active ? 'btn-primary shadow-xs' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:opacity-85'}">
             ${active ? '<span class="w-1.5 h-1.5 rounded-full bg-current"></span>' : ''}
@@ -1363,7 +1653,7 @@
         `;
       }).join('');
       const delBtn = document.getElementById('btnDeletePageWeb');
-      if (delBtn) delBtn.classList.toggle('hidden', state.pages.length <= 1);
+      if (delBtn) delBtn.classList.toggle('hidden', (list || []).length <= 1);
     }
 
     function buildSeedBuckets() {
@@ -1386,15 +1676,23 @@
     function applyInitialSeedData(onlyActiveBucket = false) {
       const seeded = buildSeedBuckets();
       if (onlyActiveBucket) {
-        const key = isLaptopMode() ? 'laptop' : 'general';
-        inventoryBuckets[key].products = seeded[key].products;
-        inventoryBuckets[key].rooms = cloneRoomsList(seeded[key].rooms, false, seeded[key].products);
+        if (isLaptopMode()) {
+          laptopTable.records = convertRoomsToLaptopRecordsJS(seeded.laptop.rooms, seeded.laptop.products);
+          syncActivePageRooms();
+          return;
+        }
+        inventoryBuckets.general.products = seeded.general.products;
+        inventoryBuckets.general.rooms = cloneRoomsList(seeded.general.rooms, false, seeded.general.products);
         syncActivePageRooms();
         state.currentRoomId = state.rooms[0]?.id || null;
         return;
       }
       inventoryBuckets.general = { activePageId: '', currentRoomId: null, pages: [], rooms: seeded.general.rooms, products: seeded.general.products };
       inventoryBuckets.laptop = { activePageId: '', currentRoomId: null, pages: [], rooms: seeded.laptop.rooms, products: seeded.laptop.products };
+      laptopTable.migrated = true;
+      laptopTable.activePageId = '';
+      laptopTable.pages = [];
+      laptopTable.records = convertRoomsToLaptopRecordsJS(seeded.laptop.rooms, seeded.laptop.products);
       state.laptopSeparated = true;
       ensureCurrentMonthPage(true);
       inventoryBuckets.general.currentRoomId = inventoryBuckets.general.rooms[0]?.id || null;
@@ -1418,6 +1716,7 @@
         activeTab: state.activeTab,
         activeInventoryType: state.activeInventoryType,
         laptopSeparated: true,
+        laptopTableMigrated: true,
         activePageId: inventoryBuckets.general.activePageId,
         currentRoomId: inventoryBuckets.general.currentRoomId,
         pages: inventoryBuckets.general.pages,
@@ -1427,7 +1726,10 @@
         laptopCurrentRoomId: inventoryBuckets.laptop.currentRoomId,
         laptopPages: inventoryBuckets.laptop.pages,
         laptopRooms: inventoryBuckets.laptop.rooms,
-        laptopProducts: inventoryBuckets.laptop.products
+        laptopProducts: inventoryBuckets.laptop.products,
+        laptopTableActivePageId: laptopTable.activePageId,
+        laptopRecords: laptopTable.records,
+        laptopTablePages: laptopTable.pages
       };
     }
 
@@ -1455,6 +1757,10 @@
         rooms: Array.isArray(loaded.laptopRooms) ? loaded.laptopRooms : [],
         products: Array.isArray(loaded.laptopProducts) ? loaded.laptopProducts : []
       };
+      laptopTable.migrated = Boolean(loaded.laptopTableMigrated);
+      laptopTable.activePageId = loaded.laptopTableActivePageId || '';
+      laptopTable.records = Array.isArray(loaded.laptopRecords) ? loaded.laptopRecords : [];
+      laptopTable.pages = Array.isArray(loaded.laptopTablePages) ? loaded.laptopTablePages : [];
     }
 
     // IndexedDB
@@ -1496,7 +1802,9 @@
         (Array.isArray(obj.rooms) && obj.rooms.length > 0) ||
         (Array.isArray(obj.pages) && obj.pages.length > 0) ||
         (Array.isArray(obj.laptopProducts) && obj.laptopProducts.length > 0) ||
-        (Array.isArray(obj.laptopPages) && obj.laptopPages.length > 0)
+        (Array.isArray(obj.laptopPages) && obj.laptopPages.length > 0) ||
+        (Array.isArray(obj.laptopRecords) && obj.laptopRecords.length > 0) ||
+        (Array.isArray(obj.laptopTablePages) && obj.laptopTablePages.length > 0)
       );
       try {
         const db = await openDB();
@@ -1582,10 +1890,31 @@
       document.getElementById('lblExcelReplaceBtn').textContent = T("Odaları Temizle & Sadece Excel'i Yükle", 'Clear Rooms & Load Only Excel');
 
       document.getElementById('lblAddPageBtn').textContent = T('+ Yeni Sayfa Ekle', '+ Add New Page');
-      document.getElementById('lblTabRooms').textContent = T('Odalar', 'Rooms');
-      document.getElementById('lblTabCatalog').textContent = lap ? T('Laptop Havuzu', 'Laptop Pool') : T('Ürün Havuzu', 'Product Pool');
-      document.getElementById('lblTabSummary').textContent = lap ? T('Laptop Özeti', 'Laptop Summary') : T('Genel Özet', 'Summary');
+      document.getElementById('lblTabRooms').textContent = lap ? T('Laptop Tablosu', 'Laptop Table') : T('Odalar', 'Rooms');
+      document.getElementById('lblTabCatalog').textContent = T('Ürün Havuzu', 'Product Pool');
+      document.getElementById('lblTabSummary').textContent = T('Genel Özet', 'Summary');
       document.getElementById('lblTabCompare').textContent = T('Ayları Karşılaştır', 'Compare Months');
+      document.getElementById('tab-catalog').classList.toggle('hidden', lap);
+      document.getElementById('tab-summary').classList.toggle('hidden', lap);
+
+      // Laptop Tablosu ekranı metinleri
+      document.getElementById('lblLapFormTitleWeb').textContent = editingLaptopTableId
+        ? T('Seçili Laptop Kaydını Düzenliyorsunuz', 'Editing Selected Laptop Record')
+        : T('Yeni Laptop Kaydı Ekle', 'Add New Laptop Record');
+      document.getElementById('lblLapModelWeb').textContent = T('MARKA / MODEL *', 'BRAND / MODEL *');
+      document.getElementById('lblLapSerialWeb').textContent = T('SERİ NO *', 'SERIAL NO *');
+      document.getElementById('lblLapAssignedWeb').textContent = T('KİŞİ / ODA', 'PERSON / ROOM');
+      document.getElementById('lblLapStatusWeb').textContent = T('DURUM', 'STATUS');
+      document.getElementById('btnLapSaveWeb').textContent = editingLaptopTableId ? T('Güncelle', 'Update') : T('+ Ekle', '+ Add');
+      document.getElementById('btnLapCancelEditWeb').textContent = T('İptal', 'Cancel');
+      document.getElementById('lapNotesInput').placeholder = T('Not / Açıklama (İsteğe bağlı: şarj aleti, ekran notu vb.)', 'Note / Remarks (Optional: charger, screen note, etc.)');
+      document.getElementById('lapTableSearchInput').placeholder = T('Seri No, Kişi, Model, Durum veya Not ara...', 'Search Serial No, Person, Model, Status or Note...');
+      document.getElementById('thLapModelWeb').textContent = T('MARKA / MODEL', 'BRAND / MODEL');
+      document.getElementById('thLapSerialWeb').textContent = T('SERİ NO', 'SERIAL NO');
+      document.getElementById('thLapAssignedWeb').textContent = T('KİŞİ / ODA', 'PERSON / ROOM');
+      document.getElementById('thLapStatusWeb').textContent = T('DURUM', 'STATUS');
+      document.getElementById('thLapNotesWeb').textContent = T('NOT', 'NOTE');
+      document.getElementById('thLapActionsWeb').textContent = T('İŞLEM', 'ACTION');
 
       document.getElementById('lblCompareHeading').textContent = lap
         ? T('Laptop Envanteri — Ayları Karşılaştır', 'Laptop Inventory — Compare Months')
@@ -1812,7 +2141,7 @@
     }
 
     function updateHeaderBadges() {
-      document.getElementById('badge-rooms').textContent = state.rooms.length;
+      document.getElementById('badge-rooms').textContent = isLaptopMode() ? (laptopTable.records || []).length : state.rooms.length;
       document.getElementById('badge-catalog').textContent = state.products.length;
       const calcTotal = (b) => (b.rooms || []).reduce((sum, r) => {
         const ids = Object.keys(r.items || {}).filter(pid => (b.products || []).some(p => p.id === pid));
@@ -1821,7 +2150,7 @@
       const genBadge = document.getElementById('badgeModeGeneralCount');
       const lapBadge = document.getElementById('badgeModeLaptopCount');
       if (genBadge) genBadge.textContent = calcTotal(inventoryBuckets.general);
-      if (lapBadge) lapBadge.textContent = calcTotal(inventoryBuckets.laptop);
+      if (lapBadge) lapBadge.textContent = (laptopTable.records || []).length;
     }
 
     function renderAll() {
@@ -1837,12 +2166,28 @@
       const viewCatalog = document.getElementById('view-catalog');
       const viewSummary = document.getElementById('view-summary');
       const viewCompare = document.getElementById('view-compare');
+      const viewLaptopTable = document.getElementById('view-laptop-table');
 
       viewRooms.classList.add('hidden');
       viewRoomDetail.classList.add('hidden');
       viewCatalog.classList.add('hidden');
       viewSummary.classList.add('hidden');
       viewCompare.classList.add('hidden');
+      if (viewLaptopTable) viewLaptopTable.classList.add('hidden');
+
+      if (isLaptopMode()) {
+        if (state.activeTab === 'compare') {
+          viewCompare.classList.remove('hidden');
+          renderComparisonView();
+        } else {
+          state.activeTab = 'rooms';
+          updateTabStyles();
+          viewLaptopTable.classList.remove('hidden');
+          renderLaptopTableViewWeb();
+        }
+        lucide.createIcons();
+        return;
+      }
 
       if (state.activeTab === 'rooms') {
         if (state.currentRoomId && state.rooms.some(r => r.id === state.currentRoomId)) {
@@ -1868,10 +2213,257 @@
     }
 
     // =========================================================================
+    // TAMAMEN AYRI LAPTOP ENVANTERİ TABLOSU (SERİ NO / KİŞİ / DURUM)
+    // =========================================================================
+    function isLapStatusCatJS(raw, cat) {
+      const s = String(raw || '').trim().toLowerCase();
+      if (cat === 'active') return s === 'aktif' || s === 'active' || s === 'çalışıyor' || s === 'working';
+      if (cat === 'assigned') return s.includes('zimmet') || s.includes('assign') || s.includes('kullanım') || s.includes('in use');
+      if (cat === 'stock') return s.includes('depo') || s.includes('stock') || s.includes('yedek') || s.includes('spare');
+      if (cat === 'broken') return s.includes('arız') || s.includes('bozuk') || s.includes('servis') || s.includes('broken') || s.includes('repair') || s.includes('service');
+      return false;
+    }
+
+    function filterLaptopStatusQuick(cat) {
+      const sel = document.getElementById('lapStatusFilterSelect');
+      if (sel) sel.value = cat;
+      renderLaptopTableRowsWeb();
+    }
+
+    function renderLaptopTableViewWeb() {
+      const recs = laptopTable.records || [];
+
+      // Datalist önerileri
+      const models = [...new Set(['acer laptop', 'asus laptop', 'dell laptop', 'lenovo laptop', ...recs.map(r => (r.brandModel || '').trim()).filter(Boolean)])].sort();
+      const people = [...new Set(recs.map(r => (r.assignedTo || '').trim()).filter(Boolean))].sort();
+      document.getElementById('lapModelSuggestions').innerHTML = models.map(m => `<option value="${escapeHtml(m)}"></option>`).join('');
+      document.getElementById('lapAssignedSuggestions').innerHTML = people.map(p => `<option value="${escapeHtml(p)}"></option>`).join('');
+
+      // Filtre dropdownları
+      const stSel = document.getElementById('lapStatusFilterSelect');
+      const prevSt = stSel.value || 'all';
+      stSel.innerHTML = `
+        <option value="all">${T('Tüm Durumlar', 'All Statuses')}</option>
+        <option value="active">${T('Aktif', 'Active')}</option>
+        <option value="assigned">${T('Zimmetli', 'Assigned')}</option>
+        <option value="stock">${T('Depoda', 'In Stock')}</option>
+        <option value="broken">${T('Arızalı / Serviste', 'Broken / Service')}</option>
+      `;
+      stSel.value = ['all', 'active', 'assigned', 'stock', 'broken'].includes(prevSt) ? prevSt : 'all';
+
+      const mSel = document.getElementById('lapModelFilterSelect');
+      const prevMod = mSel.value || 'all';
+      const uniqModels = [...new Set(recs.map(r => (r.brandModel || '').trim()).filter(Boolean))].sort();
+      mSel.innerHTML = `<option value="all">${T('Tüm Modeller', 'All Models')}</option>` + uniqModels.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+      mSel.value = uniqModels.includes(prevMod) ? prevMod : 'all';
+
+      // KPI Kartları
+      const total = recs.length;
+      const activeCnt = recs.filter(r => isLapStatusCatJS(r.status, 'active')).length;
+      const assignedCnt = recs.filter(r => isLapStatusCatJS(r.status, 'assigned')).length;
+      const stockCnt = recs.filter(r => isLapStatusCatJS(r.status, 'stock')).length;
+      const brokenCnt = recs.filter(r => isLapStatusCatJS(r.status, 'broken')).length;
+      const serialCnt = recs.filter(r => String(r.serialNo || '').trim() !== '').length;
+
+      document.getElementById('laptopTableKpiGrid').innerHTML = `
+        <button type="button" onclick="filterLaptopStatusQuick('all')" class="text-left bg-white dark:bg-slate-800 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 hover:opacity-85 transition">
+          <span class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">${T('Toplam Laptop', 'Total Laptops')}</span>
+          <p class="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">${total}</p>
+        </button>
+        <button type="button" onclick="filterLaptopStatusQuick('active')" class="text-left bg-emerald-500/10 p-3 rounded-2xl border border-emerald-500/30 hover:opacity-85 transition">
+          <span class="text-[10px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-300">${T('Aktif', 'Active')}</span>
+          <p class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">${activeCnt}</p>
+        </button>
+        <button type="button" onclick="filterLaptopStatusQuick('assigned')" class="text-left bg-sky-500/10 p-3 rounded-2xl border border-sky-500/30 hover:opacity-85 transition">
+          <span class="text-[10px] sm:text-[11px] font-bold text-sky-700 dark:text-sky-300">${T('Zimmetli', 'Assigned')}</span>
+          <p class="text-xl font-extrabold text-sky-600 dark:text-sky-400 mt-0.5">${assignedCnt}</p>
+        </button>
+        <button type="button" onclick="filterLaptopStatusQuick('stock')" class="text-left bg-amber-500/10 p-3 rounded-2xl border border-amber-500/30 hover:opacity-85 transition">
+          <span class="text-[10px] sm:text-[11px] font-bold text-amber-700 dark:text-amber-300">${T('Depoda', 'In Stock')}</span>
+          <p class="text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">${stockCnt}</p>
+        </button>
+        <button type="button" onclick="filterLaptopStatusQuick('broken')" class="text-left bg-rose-500/10 p-3 rounded-2xl border border-rose-500/30 hover:opacity-85 transition">
+          <span class="text-[10px] sm:text-[11px] font-bold text-rose-700 dark:text-rose-300">${T('Arızalı / Servis', 'Broken / Service')}</span>
+          <p class="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">${brokenCnt}</p>
+        </button>
+        <div class="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+          <span class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">${T('Kayıtlı Seri No', 'With Serial')}</span>
+          <p class="text-xl font-extrabold text-theme-secondary mt-0.5">${serialCnt}/${total}</p>
+        </div>
+      `;
+
+      renderLaptopTableRowsWeb();
+    }
+
+    function renderLaptopTableRowsWeb() {
+      const recs = laptopTable.records || [];
+      const q = (document.getElementById('lapTableSearchInput')?.value || '').trim().toLowerCase();
+      const stFilter = document.getElementById('lapStatusFilterSelect')?.value || 'all';
+      const modFilter = document.getElementById('lapModelFilterSelect')?.value || 'all';
+
+      const snCounts = {};
+      recs.forEach(r => {
+        const sn = String(r.serialNo || '').trim().toLowerCase();
+        if (sn) snCounts[sn] = (snCounts[sn] || 0) + 1;
+      });
+
+      const filtered = recs.filter(r => {
+        if (stFilter !== 'all' && !isLapStatusCatJS(r.status, stFilter)) return false;
+        if (modFilter !== 'all' && String(r.brandModel || '').trim().toLowerCase() !== modFilter.toLowerCase()) return false;
+        if (q) {
+          const hit =
+            String(r.brandModel || '').toLowerCase().includes(q) ||
+            String(r.serialNo || '').toLowerCase().includes(q) ||
+            String(r.assignedTo || '').toLowerCase().includes(q) ||
+            String(r.status || '').toLowerCase().includes(q) ||
+            L(r.status || '').toLowerCase().includes(q) ||
+            String(r.notes || '').toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('lblLapShownWeb').textContent = isEN()
+        ? `Showing: ${filtered.length} / ${recs.length} Laptops`
+        : `Gösterilen: ${filtered.length} / ${recs.length} Laptop`;
+
+      const tbody = document.getElementById('laptopTableBodyWeb');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400 text-xs sm:text-sm">${T('Laptop kaydı bulunamadı. Yukarıdan yeni laptop ekleyebilir veya Excel yükleyebilirsiniz.', 'No laptop records found. Add a laptop above or import an Excel file.')}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((r, idx) => {
+        const snRaw = String(r.serialNo || '').trim();
+        const isDup = snRaw && (snCounts[snRaw.toLowerCase()] || 0) > 1;
+        const isEditing = r.id === editingLaptopTableId;
+        let badgeCls = 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200';
+        if (isLapStatusCatJS(r.status, 'active')) badgeCls = 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30';
+        else if (isLapStatusCatJS(r.status, 'assigned')) badgeCls = 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30';
+        else if (isLapStatusCatJS(r.status, 'stock')) badgeCls = 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30';
+        else if (isLapStatusCatJS(r.status, 'broken')) badgeCls = 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30';
+
+        return `
+          <tr class="${isEditing ? 'bg-amber-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-slate-700/30'} transition">
+            <td class="py-2.5 px-3 text-center font-bold text-slate-400 border-r border-slate-200 dark:border-slate-700">${idx + 1}</td>
+            <td class="py-2.5 px-3 font-extrabold text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700">${escapeHtml(r.brandModel || 'Laptop')}</td>
+            <td class="py-2.5 px-3 font-mono font-bold border-r border-slate-200 dark:border-slate-700 ${isDup ? 'text-rose-500 bg-rose-500/10' : 'text-slate-800 dark:text-slate-100'}">${escapeHtml(snRaw || '—')}${isDup ? ' ⚠️' : ''}</td>
+            <td class="py-2.5 px-3 text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-700">${escapeHtml(r.assignedTo || '—')}</td>
+            <td class="py-2.5 px-3 text-center border-r border-slate-200 dark:border-slate-700">
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${badgeCls}">${escapeHtml(L(r.status || 'Aktif'))}</span>
+            </td>
+            <td class="py-2.5 px-3 text-slate-500 dark:text-slate-400 text-xs border-r border-slate-200 dark:border-slate-700">${escapeHtml(r.notes || '')}</td>
+            <td class="py-2 px-2 text-center">
+              <div class="flex items-center justify-center gap-1">
+                <button type="button" onclick="startEditLaptopTableRecord('${r.id}')" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs">✏️</button>
+                <button type="button" onclick="deleteLaptopTableRecord('${r.id}')" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-500 font-bold text-xs">🗑️</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function saveLaptopTableRecord(e) {
+      e.preventDefault();
+      let model = (document.getElementById('lapModelInput').value || '').trim();
+      const serialNo = (document.getElementById('lapSerialInput').value || '').trim();
+      const assignedTo = (document.getElementById('lapAssignedInput').value || '').trim();
+      const status = (document.getElementById('lapStatusInput').value || '').trim() || T('Aktif', 'Active');
+      const notes = (document.getElementById('lapNotesInput').value || '').trim();
+
+      if (!model && !serialNo) {
+        showToast(T('En azından Marka/Model veya Seri No girin!', 'Enter at least Brand/Model or Serial No!'), 'error');
+        return;
+      }
+      if (!model) model = 'Laptop';
+
+      if (serialNo) {
+        const dup = (laptopTable.records || []).find(r => r.id !== editingLaptopTableId && String(r.serialNo || '').trim().toLowerCase() === serialNo.toLowerCase());
+        if (dup && !confirm(T(`"${serialNo}" seri numarası zaten kayıtlı (${dup.brandModel}). Yine de eklensin mi?`, `Serial No "${serialNo}" already exists (${dup.brandModel}). Add anyway?`))) {
+          return;
+        }
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      if (editingLaptopTableId) {
+        const rec = laptopTable.records.find(r => r.id === editingLaptopTableId);
+        if (rec) {
+          rec.brandModel = model;
+          rec.serialNo = serialNo;
+          rec.assignedTo = assignedTo;
+          rec.status = status;
+          rec.notes = notes;
+          rec.updatedAt = today;
+        }
+        cancelLaptopTableEdit();
+      } else {
+        laptopTable.records.push({
+          id: 'lap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          brandModel: model,
+          serialNo,
+          assignedTo,
+          status,
+          notes,
+          updatedAt: today
+        });
+        document.getElementById('lapSerialInput').value = '';
+        document.getElementById('lapNotesInput').value = '';
+        document.getElementById('lapSerialInput').focus();
+      }
+
+      await saveState();
+      renderLaptopTableViewWeb();
+      updateHeaderBadges();
+    }
+
+    function startEditLaptopTableRecord(id) {
+      const rec = (laptopTable.records || []).find(r => r.id === id);
+      if (!rec) return;
+      editingLaptopTableId = id;
+      document.getElementById('lapModelInput').value = rec.brandModel || '';
+      document.getElementById('lapSerialInput').value = rec.serialNo || '';
+      document.getElementById('lapAssignedInput').value = rec.assignedTo || '';
+      document.getElementById('lapStatusInput').value = L(rec.status || 'Aktif');
+      document.getElementById('lapNotesInput').value = rec.notes || '';
+      document.getElementById('btnLapCancelEditWeb').classList.remove('hidden');
+      applyThemeAndLanguage();
+      renderLaptopTableRowsWeb();
+      document.getElementById('lapSerialInput').focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function cancelLaptopTableEdit() {
+      editingLaptopTableId = null;
+      const btn = document.getElementById('btnLapCancelEditWeb');
+      if (btn) btn.classList.add('hidden');
+      const sn = document.getElementById('lapSerialInput');
+      const nt = document.getElementById('lapNotesInput');
+      if (sn) sn.value = '';
+      if (nt) nt.value = '';
+      if (isLaptopMode()) {
+        applyThemeAndLanguage();
+        renderLaptopTableRowsWeb();
+      }
+    }
+
+    async function deleteLaptopTableRecord(id) {
+      const rec = (laptopTable.records || []).find(r => r.id === id);
+      if (!rec) return;
+      const lbl = `${rec.brandModel}${rec.serialNo ? ' (' + rec.serialNo + ')' : ''}`;
+      if (!confirm(T(`"${lbl}" kaydını silmek istediğinize emin misiniz?`, `Delete "${lbl}"?`))) return;
+      laptopTable.records = laptopTable.records.filter(r => r.id !== id);
+      if (editingLaptopTableId === id) cancelLaptopTableEdit();
+      await saveState();
+      renderLaptopTableViewWeb();
+      updateHeaderBadges();
+    }
+
+    // =========================================================================
     // ITEM BAZLI AYLIK KARŞILAŞTIRMA MODÜLÜ
     // =========================================================================
     function getComparisonStatusLabel(code) {
-      if (code === 'new') return T('Yeni Ürün', 'New Item');
+      if (code === 'new') return isLaptopMode() ? T('Yeni Model', 'New Model') : T('Yeni Ürün', 'New Item');
       if (code === 'increase') return T('Artış', 'Increase');
       if (code === 'decrease') return T('Azalış', 'Decrease');
       return T('Sabit', 'Unchanged');
@@ -1925,21 +2517,90 @@
         .sort((a, b) => (weight[a.statusCode] - weight[b.statusCode]) || a.productName.localeCompare(b.productName));
     }
 
+    function buildLaptopComparisonRowsJS(page1, page2) {
+      const map = new Map();
+      const addRecs = (recs, isSecond) => {
+        (recs || []).forEach(r => {
+          const model = String(r.brandModel || '').trim() || T('(Model Belirtilmemiş)', '(Unspecified Model)');
+          const key = model.toLowerCase().replace(/\s+/g, ' ');
+          if (!map.has(key)) {
+            map.set(key, { key, productName: model, photo: null, qty1: 0, qty2: 0 });
+          }
+          const entry = map.get(key);
+          if (isSecond) entry.qty2 += 1;
+          else entry.qty1 += 1;
+        });
+      };
+      addRecs(page1?.records, false);
+      addRecs(page2?.records, true);
+
+      const weight = { new: 0, increase: 1, decrease: 2, same: 3 };
+      return [...map.values()]
+        .map(row => {
+          const diff = row.qty2 - row.qty1;
+          let statusCode = 'same';
+          if (row.qty1 === 0 && row.qty2 > 0) statusCode = 'new';
+          else if (diff > 0) statusCode = 'increase';
+          else if (diff < 0) statusCode = 'decrease';
+          return { ...row, diff, statusCode };
+        })
+        .sort((a, b) => (weight[a.statusCode] - weight[b.statusCode]) || a.productName.localeCompare(b.productName));
+    }
+
+    function buildLaptopSerialDiffInfoJS(page1, page2) {
+      const m1 = new Map();
+      const m2 = new Map();
+      (page1?.records || []).forEach(r => {
+        const sn = String(r.serialNo || '').trim().toUpperCase();
+        if (sn) m1.set(sn, r);
+      });
+      (page2?.records || []).forEach(r => {
+        const sn = String(r.serialNo || '').trim().toUpperCase();
+        if (sn) m2.set(sn, r);
+      });
+      const added = [];
+      const removed = [];
+      const changed = [];
+      m2.forEach((r2, sn) => {
+        if (!m1.has(sn)) {
+          added.push(r2.serialNo || sn);
+        } else {
+          const r1 = m1.get(sn);
+          const sameModel = String(r1.brandModel || '').trim().toLowerCase() === String(r2.brandModel || '').trim().toLowerCase();
+          const samePerson = String(r1.assignedTo || '').trim().toLowerCase() === String(r2.assignedTo || '').trim().toLowerCase();
+          const sameStatus = String(r1.status || '').trim().toLowerCase() === String(r2.status || '').trim().toLowerCase();
+          if (!sameModel || !samePerson || !sameStatus) {
+            changed.push(r2.serialNo || sn);
+          }
+        }
+      });
+      m1.forEach((r1, sn) => {
+        if (!m2.has(sn)) removed.push(r1.serialNo || sn);
+      });
+      const summary = isEN()
+        ? `Serial Tracking: +${added.length} Added • -${removed.length} Removed • ${changed.length} Person/Status Changed`
+        : `Seri No Takibi: +${added.length} Yeni Seri No • -${removed.length} Çıkan • ${changed.length} Kişi/Durum Değişti`;
+      return { added, removed, changed, summary };
+    }
+
     function renderComparisonView() {
       syncActivePageRooms();
       const sel1 = document.getElementById('comparePage1Select');
       const sel2 = document.getElementById('comparePage2Select');
       const stSel = document.getElementById('compareStatusFilter');
+      const isLap = isLaptopMode();
+      const pagesList = isLap ? (laptopTable.pages || []) : (state.pages || []);
+      const activeId = isLap ? laptopTable.activePageId : state.activePageId;
 
-      if (!selectedComparePage2Id || !state.pages.some(p => p.id === selectedComparePage2Id)) {
-        selectedComparePage2Id = state.activePageId;
+      if (!selectedComparePage2Id || !pagesList.some(p => p.id === selectedComparePage2Id)) {
+        selectedComparePage2Id = activeId;
       }
-      if (!selectedComparePage1Id || !state.pages.some(p => p.id === selectedComparePage1Id)) {
-        const other = [...state.pages].reverse().find(p => p.id !== selectedComparePage2Id);
-        selectedComparePage1Id = other ? other.id : (state.pages[0]?.id || '');
+      if (!selectedComparePage1Id || !pagesList.some(p => p.id === selectedComparePage1Id)) {
+        const other = [...pagesList].reverse().find(p => p.id !== selectedComparePage2Id);
+        selectedComparePage1Id = other ? other.id : (pagesList[0]?.id || '');
       }
 
-      const optsHtml = state.pages.map(p => `<option value="${p.id}">${escapeHtml(getPageDisplayName(p))}</option>`).join('');
+      const optsHtml = pagesList.map(p => `<option value="${p.id}">${escapeHtml(getPageDisplayName(p, isLap))}</option>`).join('');
       sel1.innerHTML = optsHtml;
       sel2.innerHTML = optsHtml;
       sel1.value = selectedComparePage1Id;
@@ -1950,12 +2611,12 @@
         <option value="all">${T('Durum: Tümü', 'Status: All')}</option>
         <option value="increase">${T('Artış', 'Increase')}</option>
         <option value="decrease">${T('Azalış', 'Decrease')}</option>
-        <option value="new">${T('Yeni Ürün', 'New Item')}</option>
+        <option value="new">${isLap ? T('Yeni Model', 'New Model') : T('Yeni Ürün', 'New Item')}</option>
         <option value="same">${T('Sabit', 'Unchanged')}</option>
       `;
       stSel.value = ['all', 'increase', 'decrease', 'new', 'same'].includes(prevSt) ? prevSt : 'all';
 
-      document.getElementById('compareSinglePageNotice').classList.toggle('hidden', state.pages.length >= 2);
+      document.getElementById('compareSinglePageNotice').classList.toggle('hidden', pagesList.length >= 2);
       renderComparisonTable();
     }
 
@@ -1973,20 +2634,43 @@
     }
 
     function renderComparisonTable() {
-      const page1 = state.pages.find(p => p.id === selectedComparePage1Id) || state.pages[0];
-      const page2 = state.pages.find(p => p.id === selectedComparePage2Id) || state.pages[state.pages.length - 1];
+      const isLap = isLaptopMode();
+      const pagesList = isLap ? (laptopTable.pages || []) : (state.pages || []);
+      const page1 = pagesList.find(p => p.id === selectedComparePage1Id) || pagesList[0];
+      const page2 = pagesList.find(p => p.id === selectedComparePage2Id) || pagesList[pagesList.length - 1];
       if (!page1 || !page2) return;
 
-      const p1Name = getPageDisplayName(page1);
-      const p2Name = getPageDisplayName(page2);
+      const p1Name = getPageDisplayName(page1, isLap);
+      const p2Name = getPageDisplayName(page2, isLap);
 
-      document.getElementById('thCompareProduct').textContent = T('Ürün Adı', 'Product Name');
+      document.getElementById('thCompareProduct').textContent = isLap ? T('Marka / Model', 'Brand / Model') : T('Ürün Adı', 'Product Name');
       document.getElementById('thCompareQty1').textContent = isEN() ? `${p1Name} Qty` : `${p1Name} Miktarı`;
       document.getElementById('thCompareQty2').textContent = isEN() ? `${p2Name} Qty` : `${p2Name} Miktarı`;
       document.getElementById('thCompareDiff').textContent = T('Fark (+/-)', 'Diff (+/-)');
       document.getElementById('thCompareStatus').textContent = T('Durum', 'Status');
 
-      const allRows = buildComparisonRows(page1, page2);
+      const allRows = isLap ? buildLaptopComparisonRowsJS(page1, page2) : buildComparisonRows(page1, page2);
+
+      const banner = document.getElementById('compareSerialDiffBanner');
+      if (banner) {
+        if (isLap) {
+          const diffInfo = buildLaptopSerialDiffInfoJS(page1, page2);
+          const chips = [];
+          if (diffInfo.added.length > 0) {
+            chips.push(`<span class="inline-block px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono">+ ${escapeHtml(diffInfo.added.slice(0, 6).join(', '))}${diffInfo.added.length > 6 ? '…' : ''}</span>`);
+          }
+          if (diffInfo.removed.length > 0) {
+            chips.push(`<span class="inline-block px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[11px] font-mono">- ${escapeHtml(diffInfo.removed.slice(0, 6).join(', '))}${diffInfo.removed.length > 6 ? '…' : ''}</span>`);
+          }
+          if (diffInfo.changed.length > 0) {
+            chips.push(`<span class="inline-block px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-mono">↻ ${escapeHtml(diffInfo.changed.slice(0, 6).join(', '))}${diffInfo.changed.length > 6 ? '…' : ''}</span>`);
+          }
+          banner.innerHTML = `<div>${escapeHtml(diffInfo.summary)}</div>${chips.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${chips.join('')}</div>` : ''}`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
 
       const incCount = allRows.filter(x => x.statusCode === 'increase').length;
       const decCount = allRows.filter(x => x.statusCode === 'decrease').length;
@@ -1996,7 +2680,7 @@
 
       document.getElementById('compareKpiGrid').innerHTML = `
         <div class="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
-          <span class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">${T('Toplam Ürün', 'Total Items')}</span>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">${isLap ? T('Toplam Model', 'Total Models') : T('Toplam Ürün', 'Total Items')}</span>
           <p class="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">${allRows.length}</p>
         </div>
         <div class="bg-emerald-500/10 p-3 rounded-2xl border border-emerald-500/30">
@@ -2008,7 +2692,7 @@
           <p class="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">${decCount}</p>
         </div>
         <div class="bg-emerald-500/10 p-3 rounded-2xl border border-emerald-500/30">
-          <span class="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold">${T('Yeni Ürün', 'New Item')}</span>
+          <span class="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold">${isLap ? T('Yeni Model', 'New Model') : T('Yeni Ürün', 'New Item')}</span>
           <p class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">${newCount}</p>
         </div>
         <div class="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 col-span-2 sm:col-span-1">
@@ -2028,7 +2712,7 @@
       const tbody = document.getElementById('compareTableBody');
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-xs sm:text-sm">${T('Gösterilecek ürün bulunamadı.', 'No matching items found.')}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-xs sm:text-sm">${T('Gösterilecek kayıt bulunamadı.', 'No matching items found.')}</td></tr>`;
         return;
       }
 
@@ -2051,7 +2735,7 @@
             <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">
               <div class="flex items-center gap-2.5">
                 ${item.photo ? `<img src="${item.photo}" class="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0" />` : ''}
-                <span>${escapeHtml(L(item.productName))}</span>
+                <span>${escapeHtml(isLap ? item.productName : L(item.productName))}</span>
               </div>
             </td>
             <td class="py-3 px-3 text-center font-mono font-bold text-slate-700 dark:text-slate-200">${item.qty1}</td>
@@ -2066,17 +2750,19 @@
     }
 
     async function exportComparisonExcel() {
-      const page1 = state.pages.find(p => p.id === selectedComparePage1Id) || state.pages[0];
-      const page2 = state.pages.find(p => p.id === selectedComparePage2Id) || state.pages[state.pages.length - 1];
+      const isLap = isLaptopMode();
+      const pagesList = isLap ? (laptopTable.pages || []) : (state.pages || []);
+      const page1 = pagesList.find(p => p.id === selectedComparePage1Id) || pagesList[0];
+      const page2 = pagesList.find(p => p.id === selectedComparePage2Id) || pagesList[pagesList.length - 1];
       if (!page1 || !page2) return;
-      const p1Name = getPageDisplayName(page1);
-      const p2Name = getPageDisplayName(page2);
+      const p1Name = getPageDisplayName(page1, isLap);
+      const p2Name = getPageDisplayName(page2, isLap);
       const dateStr = new Date().toISOString().slice(0, 10);
 
       const rows = [
-        [T('Ürün Adı', 'Product Name'), isEN() ? `${p1Name} Qty` : `${p1Name} Miktarı`, isEN() ? `${p2Name} Qty` : `${p2Name} Miktarı`, T('Fark (+/-)', 'Diff (+/-)'), T('Durum', 'Status')],
+        [isLap ? T('Marka / Model', 'Brand / Model') : T('Ürün Adı', 'Product Name'), isEN() ? `${p1Name} Qty` : `${p1Name} Miktarı`, isEN() ? `${p2Name} Qty` : `${p2Name} Miktarı`, T('Fark (+/-)', 'Diff (+/-)'), T('Durum', 'Status')],
         ...lastComparisonRows.map(it => [
-          L(it.productName),
+          isLap ? it.productName : L(it.productName),
           it.qty1,
           it.qty2,
           it.diff > 0 ? `+${it.diff}` : String(it.diff),
@@ -2084,7 +2770,7 @@
         ])
       ];
 
-      const filePrefix = isLaptopMode() ? 'Laptop_Karsilastirma' : 'Karsilastirma';
+      const filePrefix = isLap ? 'Laptop_Karsilastirma' : 'Karsilastirma';
       if (window.XLSX) {
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -3411,10 +4097,62 @@
       }
     }
 
+    function buildLaptopTableExcelRowsJS() {
+      const rows = [[
+        'NO',
+        T('MARKA / MODEL', 'BRAND / MODEL'),
+        T('SERİ NO', 'SERIAL NO'),
+        T('KİŞİ / ODA', 'PERSON / ROOM'),
+        T('DURUM', 'STATUS'),
+        T('NOT', 'NOTES'),
+        T('TARİH', 'DATE')
+      ]];
+      (laptopTable.records || []).forEach((r, i) => {
+        rows.push([
+          i + 1,
+          r.brandModel || '',
+          r.serialNo || '',
+          r.assignedTo || '',
+          r.status || T('Aktif', 'Active'),
+          r.notes || '',
+          r.updatedAt || ''
+        ]);
+      });
+      return rows;
+    }
+
+    function buildLaptopSummaryExcelRowsJS() {
+      const rows = [[
+        T('MARKA / MODEL', 'BRAND / MODEL'),
+        T('TOPLAM', 'TOTAL'),
+        T('AKTİF', 'ACTIVE'),
+        T('ZİMMETLİ', 'ASSIGNED'),
+        T('DEPODA', 'IN STOCK'),
+        T('ARIZALI / SERVİS', 'BROKEN / SERVICE')
+      ]];
+      const groups = new Map();
+      (laptopTable.records || []).forEach(r => {
+        const key = String(r.brandModel || '').trim() || T('(Belirtilmemiş)', '(Unspecified)');
+        const norm = key.toLowerCase();
+        if (!groups.has(norm)) groups.set(norm, { name: key, total: 0, active: 0, assigned: 0, stock: 0, broken: 0 });
+        const g = groups.get(norm);
+        g.total++;
+        if (isLapStatusCatJS(r.status, 'active')) g.active++;
+        if (isLapStatusCatJS(r.status, 'assigned')) g.assigned++;
+        if (isLapStatusCatJS(r.status, 'stock')) g.stock++;
+        if (isLapStatusCatJS(r.status, 'broken')) g.broken++;
+      });
+      [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)).forEach(g => {
+        rows.push([g.name, g.total, g.active, g.assigned, g.stock, g.broken]);
+      });
+      return rows;
+    }
+
     async function exportLaptopsExcel(filterRoom = null, filterProduct = null) {
       closeLaptopExcelModal();
       const dateStr = new Date().toISOString().slice(0, 10);
-      const rows = buildLaptopExcelRows(filterRoom, filterProduct);
+      const isTableExport = !filterRoom && !filterProduct;
+      const rows = isTableExport ? buildLaptopTableExcelRowsJS() : buildLaptopExcelRows(filterRoom, filterProduct);
       const safeProd = filterProduct
         ? String(filterProduct.name || 'Laptop').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().replace(/\s+/g, '_')
         : 'Laptop_Envanteri';
@@ -3423,15 +4161,16 @@
       if (window.XLSX) {
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet(rows);
-        ws['!cols'] = [{ wch: 20 }, { wch: 22 }, { wch: 8 }, { wch: 28 }, { wch: 22 }];
-        XLSX.utils.book_append_sheet(wb, ws, filterProduct ? T('Laptop_Listesi', 'Laptop_List') : T('Laptop_Seri_Nolar', 'Laptop_Serials'));
+        ws['!cols'] = isTableExport
+          ? [{ wch: 7 }, { wch: 24 }, { wch: 24 }, { wch: 20 }, { wch: 16 }, { wch: 28 }, { wch: 14 }]
+          : [{ wch: 20 }, { wch: 22 }, { wch: 8 }, { wch: 28 }, { wch: 22 }];
+        XLSX.utils.book_append_sheet(wb, ws, isTableExport ? T('Laptop_Envanteri', 'Laptop_Inventory') : T('Laptop_Listesi', 'Laptop_List'));
 
-        if (!filterRoom && !filterProduct) {
-          const lapProds = inventoryBuckets.laptop.products || [];
-          const matRows = buildMatrixExcelRows(lapProds, inventoryBuckets.laptop.rooms || []);
-          const ws2 = XLSX.utils.aoa_to_sheet(matRows);
-          ws2['!cols'] = [{ wch: 20 }, ...lapProds.map(() => ({ wch: 18 }))];
-          XLSX.utils.book_append_sheet(wb, ws2, T('Laptop_Matris', 'Laptop_Matrix'));
+        if (isTableExport) {
+          const sumRows = buildLaptopSummaryExcelRowsJS();
+          const ws2 = XLSX.utils.aoa_to_sheet(sumRows);
+          ws2['!cols'] = [{ wch: 26 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 18 }];
+          XLSX.utils.book_append_sheet(wb, ws2, T('Model_Ozeti', 'Model_Summary'));
         }
 
         const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -3522,11 +4261,11 @@
       if (ctx.mode === 'laptops') {
         document.getElementById('lblExcelImportTitle').textContent = T('Laptop Excel Yükle', 'Import Laptop Excel');
         document.getElementById('lblExcelImportDesc').textContent = T(
-          'Laptop seri no listesi nasıl yüklensin? Diğer ürünleriniz (mouse, kulaklık vb.) etkilenmez.',
-          'How would you like to import the Laptop Excel list? Non-laptop items are untouched.'
+          'Laptop tablosu (Marka/Model, Seri No, Kişi/Oda, Durum, Not) nasıl yüklensin? Genel Envanter etkilenmez.',
+          'How should the Laptop table (Model, Serial No, Person/Room, Status, Notes) be imported? General Inventory is untouched.'
         );
-        document.getElementById('lblExcelMergeBtn').textContent = T('Mevcut Laptop Seri Nolarla Birleştir', 'Merge / Update Laptop Serials');
-        document.getElementById('lblExcelReplaceBtn').textContent = T("Laptop Seri Noları Temizle & Sadece Excel'i Yükle", 'Clear Laptop Serials & Load Only Excel');
+        document.getElementById('lblExcelMergeBtn').textContent = T('Mevcut Laptop Tablosuyla Birleştir / Güncelle', 'Merge / Update Laptop Table');
+        document.getElementById('lblExcelReplaceBtn').textContent = T("Laptop Tablosunu Temizle & Sadece Excel'i Yükle", 'Clear Laptop Table & Load Only Excel');
       } else if (ctx.mode === 'singleLaptop') {
         document.getElementById('lblExcelImportTitle').textContent = T('Bu Laptop İçin Excel Yükle', 'Import Excel for This Laptop');
         document.getElementById('lblExcelImportDesc').textContent = T(
@@ -3686,6 +4425,103 @@
       }
     }
 
+    function importLaptopTableFromSheetsJS(sheets, replaceExisting) {
+      const backup = replaceExisting ? cloneLaptopRecordsJS(laptopTable.records) : null;
+      if (replaceExisting) {
+        laptopTable.records = [];
+      }
+      let added = 0;
+      let updated = 0;
+      const today = new Date().toISOString().slice(0, 10);
+
+      sheets.forEach(rows => {
+        if (!rows || rows.length < 2) return;
+        const limit = Math.min(rows.length, 12);
+        let headerRowIdx = -1;
+        let modelCol = -1, serialCol = -1, assignedCol = -1, statusCol = -1, notesCol = -1, dateCol = -1;
+
+        for (let r = 0; r < limit; r++) {
+          const norm = (rows[r] || []).map(h => normalizeExcelHeader(h));
+          const sCol = findSerialColIdx(norm);
+          const mCol = norm.findIndex(h =>
+            h === 'MARKA / MODEL' || h === 'MARKA/MODEL' || h === 'BRAND / MODEL' || h === 'BRAND/MODEL' ||
+            h === 'MARKA' || h === 'BRAND' || h === 'MODEL' || h === 'LAPTOP' || h === 'LAPTOP MODEL' ||
+            h === 'PC' || h === 'BILGISAYAR' || h === 'CIHAZ' || h === 'DEVICE' ||
+            h === 'PRODUCT' || h === 'URUN' || h === 'URUN ADI'
+          );
+          const aCol = norm.findIndex(h =>
+            h === 'KISI / ODA' || h === 'KISI/ODA' || h === 'PERSON / ROOM' || h === 'PERSON/ROOM' ||
+            h === 'KISI' || h === 'PERSON' || h === 'ASSIGNED' || h === 'ASSIGNED TO' ||
+            h === 'ZIMMET' || h === 'KULLANICI' || h === 'USER' ||
+            h === 'ROOM' || h === 'ODA' || h === 'ODA ADI' || h === 'LOKASYON' || h === 'LOCATION'
+          );
+          const stCol = norm.findIndex(h => h === 'DURUM' || h === 'STATUS');
+          const nCol = norm.findIndex(h => h === 'NOT' || h === 'NOTES' || h === 'NOTE' || h === 'ACIKLAMA');
+          const dCol = norm.findIndex(h => h === 'TARIH' || h === 'DATE' || h === 'UPDATED' || h === 'GUNCELLEME');
+          const isSummarySheet = norm.includes('TOPLAM') || norm.includes('TOTAL');
+
+          if (sCol >= 0 || (mCol >= 0 && (aCol >= 0 || stCol >= 0 || nCol >= 0) && !isSummarySheet)) {
+            headerRowIdx = r;
+            modelCol = mCol;
+            serialCol = sCol;
+            assignedCol = aCol;
+            statusCol = stCol;
+            notesCol = nCol;
+            dateCol = dCol;
+            break;
+          }
+        }
+
+        if (headerRowIdx < 0) return;
+
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
+          const row = rows[r];
+          if (!row) continue;
+          const model = (modelCol >= 0 && modelCol < row.length ? String(row[modelCol] || '').trim() : '');
+          const serial = (serialCol >= 0 && serialCol < row.length ? String(row[serialCol] || '').trim() : '');
+          const assigned = (assignedCol >= 0 && assignedCol < row.length ? String(row[assignedCol] || '').trim() : '');
+          const status = (statusCol >= 0 && statusCol < row.length ? String(row[statusCol] || '').trim() : '') || T('Aktif', 'Active');
+          const notes = (notesCol >= 0 && notesCol < row.length ? String(row[notesCol] || '').trim() : '');
+          const updatedAt = (dateCol >= 0 && dateCol < row.length ? String(row[dateCol] || '').trim() : '') || today;
+
+          if (!model && !serial && !assigned) continue;
+          const nm = normalizeExcelHeader(model);
+          if (nm === 'TOPLAM' || nm === 'TOTAL' || nm === 'MARKA / MODEL' || nm === 'BRAND / MODEL') continue;
+
+          let existing = null;
+          if (serial) {
+            existing = laptopTable.records.find(x => String(x.serialNo || '').trim().toLowerCase() === serial.toLowerCase());
+          }
+          if (existing) {
+            if (model) existing.brandModel = model;
+            if (assigned) existing.assignedTo = assigned;
+            if (status) existing.status = status;
+            if (notes) existing.notes = notes;
+            existing.updatedAt = updatedAt;
+            updated++;
+          } else {
+            laptopTable.records.push({
+              id: 'lap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+              brandModel: model || 'laptop',
+              serialNo: serial,
+              assignedTo: assigned,
+              status,
+              notes,
+              updatedAt
+            });
+            added++;
+          }
+        }
+      });
+
+      if (added === 0 && updated === 0) {
+        if (replaceExisting && backup) laptopTable.records = backup;
+        return { added: 0, updated: 0 };
+      }
+      syncActivePageRooms();
+      return { added, updated };
+    }
+
     async function confirmExcelImport(replaceExisting) {
       if (!pendingExcelSheets) return;
       const sheets = pendingExcelSheets;
@@ -3761,8 +4597,26 @@
         return;
       }
 
-      // AKTİF ENVANTERE (GENEL veya LAPTOP) GÖRE AYRI IMPORT
+      // AKTİF ENVANTERE (GENEL veya LAPTOP TABLOSU) GÖRE AYRI IMPORT
       const isLapImport = (ctx.mode === 'laptops') || isLaptopMode();
+      if (isLapImport) {
+        const res = importLaptopTableFromSheetsJS(sheets, replaceExisting);
+        if (res.added === 0 && res.updated === 0) {
+          showToast(T('Dosyada içe aktarılacak laptop satırı bulunamadı!', 'No importable laptop rows found in file!'), 'error');
+          return;
+        }
+        await saveState();
+        renderAll();
+        showToast(
+          T(
+            `Laptop tablosu yüklendi! ${res.added} yeni kayıt, ${res.updated} güncellendi`,
+            `Laptop table imported! ${res.added} added, ${res.updated} updated`
+          ),
+          'success'
+        );
+        return;
+      }
+
       const backupRooms = replaceExisting ? cloneRoomsList(state.rooms, false) : null;
       if (replaceExisting) {
         state.rooms = [];
@@ -4003,6 +4857,60 @@
       });
     }
 
+    function serializeLaptopRecordsXml(records, indent) {
+      let xml = '';
+      (records || []).forEach(r => {
+        xml += `${indent}<LaptopRecord>\n`;
+        xml += `${indent}  <Id>${escapeHtml(r.id || '')}</Id>\n`;
+        xml += `${indent}  <BrandModel>${escapeHtml(r.brandModel || '')}</BrandModel>\n`;
+        xml += `${indent}  <SerialNo>${escapeHtml(r.serialNo || '')}</SerialNo>\n`;
+        xml += `${indent}  <AssignedTo>${escapeHtml(r.assignedTo || '')}</AssignedTo>\n`;
+        xml += `${indent}  <Status>${escapeHtml(r.status || '')}</Status>\n`;
+        xml += `${indent}  <Notes>${escapeHtml(r.notes || '')}</Notes>\n`;
+        xml += `${indent}  <UpdatedAt>${escapeHtml(r.updatedAt || '')}</UpdatedAt>\n`;
+        xml += `${indent}</LaptopRecord>\n`;
+      });
+      return xml;
+    }
+
+    function serializeLaptopTablePagesXml(pages, indent) {
+      let xml = '';
+      (pages || []).forEach(pg => {
+        xml += `${indent}<LaptopInventoryPage>\n`;
+        xml += `${indent}  <Id>${escapeHtml(pg.id || '')}</Id>\n`;
+        xml += `${indent}  <Name>${escapeHtml(pg.name || '')}</Name>\n`;
+        xml += `${indent}  <MonthKey>${escapeHtml(pg.monthKey || '')}</MonthKey>\n`;
+        xml += `${indent}  <CreatedAt>${escapeHtml(pg.createdAt || '')}</CreatedAt>\n`;
+        xml += `${indent}  <Records>\n${serializeLaptopRecordsXml(pg.records, indent + '    ')}${indent}  </Records>\n`;
+        xml += `${indent}</LaptopInventoryPage>\n`;
+      });
+      return xml;
+    }
+
+    function parseLaptopRecordsXml(containerEl) {
+      if (!containerEl) return [];
+      return [...containerEl.querySelectorAll(':scope > LaptopRecord')].map(node => ({
+        id: node.querySelector(':scope > Id')?.textContent || ('lap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        brandModel: node.querySelector(':scope > BrandModel')?.textContent || '',
+        serialNo: node.querySelector(':scope > SerialNo')?.textContent || '',
+        assignedTo: node.querySelector(':scope > AssignedTo')?.textContent || '',
+        status: node.querySelector(':scope > Status')?.textContent || 'Aktif',
+        notes: node.querySelector(':scope > Notes')?.textContent || '',
+        updatedAt: node.querySelector(':scope > UpdatedAt')?.textContent || new Date().toISOString().slice(0, 10)
+      }));
+    }
+
+    function parseLaptopTablePagesXml(containerEl) {
+      if (!containerEl) return [];
+      return [...containerEl.querySelectorAll(':scope > LaptopInventoryPage')].map(pgNode => ({
+        id: pgNode.querySelector(':scope > Id')?.textContent || ('ltp_' + Date.now()),
+        name: pgNode.querySelector(':scope > Name')?.textContent || 'Laptop Envanteri',
+        monthKey: pgNode.querySelector(':scope > MonthKey')?.textContent || '',
+        createdAt: pgNode.querySelector(':scope > CreatedAt')?.textContent || new Date().toISOString(),
+        records: parseLaptopRecordsXml(pgNode.querySelector(':scope > Records'))
+      }));
+    }
+
     async function exportPCXml() {
       syncActivePageRooms();
       const gen = inventoryBuckets.general;
@@ -4014,10 +4922,14 @@
       xml += `  <ColorTheme>${state.colorTheme}</ColorTheme>\n`;
       xml += `  <ActiveInventoryType>${escapeHtml(state.activeInventoryType)}</ActiveInventoryType>\n`;
       xml += `  <LaptopSeparated>true</LaptopSeparated>\n`;
+      xml += `  <LaptopTableMigrated>true</LaptopTableMigrated>\n`;
       xml += `  <ActivePageId>${escapeHtml(gen.activePageId)}</ActivePageId>\n`;
       xml += `  <Products>\n${serializeProductsXml(gen.products, '    ')}  </Products>\n`;
       xml += `  <Rooms>\n${serializeRoomsXml(gen.rooms, '    ', gen.products)}  </Rooms>\n`;
       xml += `  <Pages>\n${serializePagesXml(gen.pages, '    ', gen.products)}  </Pages>\n`;
+      xml += `  <LaptopTableActivePageId>${escapeHtml(laptopTable.activePageId)}</LaptopTableActivePageId>\n`;
+      xml += `  <LaptopRecords>\n${serializeLaptopRecordsXml(laptopTable.records, '    ')}  </LaptopRecords>\n`;
+      xml += `  <LaptopTablePages>\n${serializeLaptopTablePagesXml(laptopTable.pages, '    ')}  </LaptopTablePages>\n`;
       xml += `  <LaptopActivePageId>${escapeHtml(lap.activePageId)}</LaptopActivePageId>\n`;
       xml += `  <LaptopProducts>\n${serializeProductsXml(lap.products, '    ')}  </LaptopProducts>\n`;
       xml += `  <LaptopRooms>\n${serializeRoomsXml(lap.rooms, '    ', lap.products)}  </LaptopRooms>\n`;
@@ -4042,6 +4954,7 @@
             const doc = parser.parseFromString(text, 'application/xml');
             const root = doc.documentElement;
             const sepFlag = (root.querySelector(':scope > LaptopSeparated')?.textContent || '').toLowerCase() === 'true';
+            const lapTblMigFlag = (root.querySelector(':scope > LaptopTableMigrated')?.textContent || '').toLowerCase() === 'true';
             const invType = (root.querySelector(':scope > ActiveInventoryType')?.textContent || 'general').toLowerCase();
 
             inventoryBuckets.general = {
@@ -4058,6 +4971,11 @@
               rooms: parseRoomNodesXml(root.querySelector(':scope > LaptopRooms') || document.createElement('div')),
               pages: parsePagesXml(root.querySelector(':scope > LaptopPages'))
             };
+            laptopTable.migrated = lapTblMigFlag;
+            laptopTable.activePageId = root.querySelector(':scope > LaptopTableActivePageId')?.textContent || '';
+            laptopTable.records = parseLaptopRecordsXml(root.querySelector(':scope > LaptopRecords'));
+            laptopTable.pages = parseLaptopTablePagesXml(root.querySelector(':scope > LaptopTablePages'));
+
             state.laptopSeparated = sepFlag;
             state.activeInventoryType = invType === 'laptop' ? 'laptop' : 'general';
             migrateSeparateLaptopInventory();
@@ -4070,6 +4988,7 @@
           }
           inventoryBuckets.general.currentRoomId = inventoryBuckets.general.rooms[0]?.id || null;
           inventoryBuckets.laptop.currentRoomId = inventoryBuckets.laptop.rooms[0]?.id || null;
+          cancelLaptopTableEdit();
           await saveState();
           closeSettingsModal();
           renderAll();
@@ -4090,15 +5009,22 @@
 
     async function resetAllData() {
       const msg = isLaptopMode()
-        ? T("SADECE LAPTOP ENVANTERİ'NDEKİ TÜM VERİLERİ SİLMEK İSTEDİĞİNİZE EMİN MİSİNİZ? (Genel Envanter korunur)", 'DELETE ALL DATA IN LAPTOP INVENTORY? (General Inventory is preserved)')
+        ? T("SADECE LAPTOP ENVANTERİ TABLOSUNDAKİ TÜM VERİLERİ SİLMEK İSTEDİĞİNİZE EMİN MİSİNİZ? (Genel Envanter korunur)", 'DELETE ALL DATA IN LAPTOP INVENTORY TABLE? (General Inventory is preserved)')
         : T("SADECE GENEL ENVANTER'DEKİ TÜM VERİLERİ SİLMEK İSTEDİĞİNİZE EMİN MİSİNİZ? (Laptop Envanteri korunur)", 'DELETE ALL DATA IN GENERAL INVENTORY? (Laptop Inventory is preserved)');
       if (!confirm(msg)) return;
-      state.rooms = [];
-      state.pages = [];
-      state.products = [];
-      state.activePageId = '';
+      if (isLaptopMode()) {
+        laptopTable.records = [];
+        laptopTable.pages = [];
+        laptopTable.activePageId = '';
+        cancelLaptopTableEdit();
+      } else {
+        state.rooms = [];
+        state.pages = [];
+        state.products = [];
+        state.activePageId = '';
+        state.currentRoomId = null;
+      }
       ensureCurrentMonthPage(true);
-      state.currentRoomId = null;
       await saveState();
       closeSettingsModal();
       renderAll();
@@ -4131,10 +5057,11 @@
         const migrated = migrateSeparateLaptopInventory();
         const prevGen = (inventoryBuckets.general.pages || []).length;
         const prevLap = (inventoryBuckets.laptop.pages || []).length;
+        const prevLapTbl = (laptopTable.pages || []).length;
         ensureCurrentMonthPage(true);
         inventoryBuckets.general.currentRoomId = inventoryBuckets.general.rooms[0]?.id || null;
         inventoryBuckets.laptop.currentRoomId = inventoryBuckets.laptop.rooms[0]?.id || null;
-        if (migrated || inventoryBuckets.general.pages.length !== prevGen || inventoryBuckets.laptop.pages.length !== prevLap) {
+        if (migrated || inventoryBuckets.general.pages.length !== prevGen || inventoryBuckets.laptop.pages.length !== prevLap || laptopTable.pages.length !== prevLapTbl) {
           await saveState();
         }
       }
