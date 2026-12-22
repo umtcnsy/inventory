@@ -559,14 +559,22 @@ namespace EnvanterSayimApp
 
             if (currentMonthPage == null)
             {
-                var latest = store.Pages.LastOrDefault();
+                Func<InventoryPage, bool> hasNonZero = pg =>
+                    pg != null && pg.Rooms != null &&
+                    pg.Rooms.Any(r => r.Items != null && r.Items.Any(it => it.Quantity > 0));
+
+                var sourcePage =
+                    store.Pages.LastOrDefault(p => !string.IsNullOrEmpty(p.MonthKey) && hasNonZero(p)) ??
+                    store.Pages.LastOrDefault(p => hasNonZero(p)) ??
+                    store.Pages.LastOrDefault();
+
                 currentMonthPage = new InventoryPage
                 {
                     Id = "page_" + monthKey.Replace("-", "_"),
                     Name = defaultName,
                     MonthKey = monthKey,
                     CreatedAt = now.ToString("yyyy-MM-ddTHH:mm:ss"),
-                    Rooms = CloneRooms(latest != null ? latest.Rooms : store.Rooms, false)
+                    Rooms = CloneRooms(sourcePage != null ? sourcePage.Rooms : store.Rooms, false)
                 };
                 store.Pages.Add(currentMonthPage);
             }
@@ -3727,6 +3735,7 @@ namespace EnvanterSayimApp
                 {
                     try
                     {
+                        AppHelper.SyncActivePageRooms(store);
                         string ext = Path.GetExtension(sfd.FileName)?.ToLowerInvariant() ?? ".xlsx";
                         if (ext == ".csv")
                         {
@@ -3746,7 +3755,14 @@ namespace EnvanterSayimApp
                                 }
                                 sb.AppendLine(string.Join(";", rowCells));
                             }
-                            File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(true));
+                            try
+                            {
+                                File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(true));
+                            }
+                            catch (IOException)
+                            {
+                                throw new IOException(T("Bu dosya şu anda Excel'de açık! Lütfen önce dosyayı kapatın veya farklı bir isimle kaydedin.", "This file is currently open in Excel! Please close it first or save under a different name."));
+                            }
                         }
                         else
                         {
@@ -3772,8 +3788,8 @@ namespace EnvanterSayimApp
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = T("Excel Dosyasından Veri Yükle (.xlsx / .csv)", "Import Data from Excel (.xlsx / .csv)");
-                ofd.Filter = "Excel & CSV (*.xlsx;*.csv)|*.xlsx;*.csv|Excel Workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv";
+                ofd.Title = T("Excel Dosyasından Veri Yükle (.xlsx / .xls / .csv)", "Import Data from Excel (.xlsx / .xls / .csv)");
+                ofd.Filter = "Excel & CSV (*.xlsx;*.xlsm;*.xls;*.csv)|*.xlsx;*.xlsm;*.xls;*.csv|Excel Workbook (*.xlsx;*.xlsm;*.xls)|*.xlsx;*.xlsm;*.xls|CSV (*.csv)|*.csv";
 
                 if (ofd.ShowDialog(this) == DialogResult.OK)
                 {
@@ -3953,8 +3969,8 @@ namespace EnvanterSayimApp
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = T("Laptop Excel Listesi Yükle (.xlsx / .csv)", "Import Laptop Excel List (.xlsx / .csv)");
-                ofd.Filter = "Excel & CSV (*.xlsx;*.csv)|*.xlsx;*.csv|Excel Workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv";
+                ofd.Title = T("Laptop Excel Listesi Yükle (.xlsx / .xls / .csv)", "Import Laptop Excel List (.xlsx / .xls / .csv)");
+                ofd.Filter = "Excel & CSV (*.xlsx;*.xlsm;*.xls;*.csv)|*.xlsx;*.xlsm;*.xls;*.csv|Excel Workbook (*.xlsx;*.xlsm;*.xls)|*.xlsx;*.xlsm;*.xls|CSV (*.csv)|*.csv";
 
                 if (ofd.ShowDialog(this) == DialogResult.OK)
                 {
@@ -4427,7 +4443,7 @@ namespace EnvanterSayimApp
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Title = T("Bu Laptop İçin Excel'den Seri No Yükle", "Import Serial Numbers for This Laptop");
-                ofd.Filter = "Excel & CSV (*.xlsx;*.csv)|*.xlsx;*.csv|Excel Workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv";
+                ofd.Filter = "Excel & CSV (*.xlsx;*.xlsm;*.xls;*.csv)|*.xlsx;*.xlsm;*.xls;*.csv|Excel Workbook (*.xlsx;*.xlsm;*.xls)|*.xlsx;*.xlsm;*.xls|CSV (*.csv)|*.csv";
 
                 if (ofd.ShowDialog(this) == DialogResult.OK)
                 {

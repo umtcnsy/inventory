@@ -122,7 +122,7 @@
         <label class="flex items-center gap-1 px-2 sm:px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-[11px] sm:text-sm font-bold shadow-xs transition cursor-pointer">
           <i data-lucide="upload" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
           <span id="lblImportExcel">Excel Yükle</span>
-          <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importExcelFile(event)" />
+          <input id="excelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" onchange="importExcelFile(event)" />
         </label>
 
         <button onclick="exportExcel()" class="flex items-center gap-1 px-2 sm:px-3 py-2 rounded-xl btn-secondary text-[11px] sm:text-sm font-bold shadow-xs transition">
@@ -488,7 +488,7 @@
           <label class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-[11px] font-bold cursor-pointer">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i>
             <span id="lblSingleLaptopImport">Excel Yükle</span>
-            <input id="singleLaptopExcelInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importLaptopExcelFile(event, true)" />
+            <input id="singleLaptopExcelInput" type="file" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" onchange="importLaptopExcelFile(event, true)" />
           </label>
           <button type="button" onclick="exportSingleLaptopExcel()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg btn-secondary text-[11px] font-bold">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
@@ -764,7 +764,7 @@
         <label class="py-3 px-4 rounded-xl btn-secondary text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
           <i data-lucide="upload" class="w-4 h-4"></i>
           <span id="lblLaptopImportBtn">Laptop Excel Yükle</span>
-          <input id="laptopExcelImportInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importLaptopExcelFile(event, false)" />
+          <input id="laptopExcelImportInput" type="file" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" onchange="importLaptopExcelFile(event, false)" />
         </label>
       </div>
     </div>
@@ -1051,13 +1051,17 @@
       // İçinde bulunulan aya ait sayfa var mı? Yoksa önceki ayları silmeden otomatik oluştur
       let currentMonthPage = state.pages.find(p => p.monthKey === monthKey);
       if (!currentMonthPage) {
-        const latest = state.pages[state.pages.length - 1];
+        const hasNonZero = pg => (pg?.rooms || []).some(r => Object.values(r.items || {}).some(q => Number(q) > 0));
+        const sourcePage =
+          [...state.pages].reverse().find(p => p.monthKey && hasNonZero(p)) ||
+          [...state.pages].reverse().find(p => hasNonZero(p)) ||
+          state.pages[state.pages.length - 1];
         currentMonthPage = {
           id: 'page_' + monthKey.replace('-', '_'),
           name: defaultTrName,
           monthKey,
           createdAt: now.toISOString(),
-          rooms: cloneRoomsList(latest ? latest.rooms : state.rooms, false)
+          rooms: cloneRoomsList(sourcePage ? sourcePage.rooms : state.rooms, false)
         };
         state.pages.push(currentMonthPage);
       }
@@ -2802,7 +2806,8 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      // İndirme tamamlanmadan blob URL'yi iptal etmemek için gecikmeli temizle
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
 
     let pendingExcelSheets = null;
@@ -2882,15 +2887,40 @@
       return created;
     }
 
+    function decodeCsvBytesSmart(buffer) {
+      const bytes = new Uint8Array(buffer);
+      if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+        return new TextDecoder('utf-8').decode(bytes.subarray(3));
+      }
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch (e) {
+        try { return new TextDecoder('windows-1254').decode(bytes); }
+        catch (e2) { return new TextDecoder('utf-8').decode(bytes); }
+      }
+    }
+
     function parseCsvText(text) {
       const clean = String(text || '').replace(/^\uFEFF/, '');
       const lines = clean.split(/\r?\n/).filter(l => l.trim().length > 0);
       if (lines.length === 0) return [];
+      let startIdx = 0;
       let sep = ';';
-      if (!lines[0].includes(';') && lines[0].includes(',')) sep = ',';
-      else if (!lines[0].includes(';') && lines[0].includes('\t')) sep = '\t';
+      const firstTrim = lines[0].trim();
+      if (/^sep=./i.test(firstTrim) && firstTrim.length >= 5) {
+        sep = firstTrim[4];
+        startIdx = 1;
+      } else {
+        const semi = (lines[0].match(/;/g) || []).length;
+        const comma = (lines[0].match(/,/g) || []).length;
+        const tab = (lines[0].match(/\t/g) || []).length;
+        if (tab > semi && tab > comma) sep = '\t';
+        else if (comma > semi) sep = ',';
+      }
 
-      return lines.map(line => {
+      const out = [];
+      for (let li = startIdx; li < lines.length; li++) {
+        const line = lines[li];
         const cells = [];
         let cur = '';
         let inQuotes = false;
@@ -2904,15 +2934,16 @@
               inQuotes = !inQuotes;
             }
           } else if (ch === sep && !inQuotes) {
-            cells.push(cur.trim());
+            cells.push(cur.replace(/\u00A0/g, ' ').trim());
             cur = '';
           } else {
             cur += ch;
           }
         }
-        cells.push(cur.trim());
-        return cells;
-      });
+        cells.push(cur.replace(/\u00A0/g, ' ').trim());
+        out.push(cells);
+      }
+      return out;
     }
 
     function buildLaptopExcelRows(filterRoom = null, filterProduct = null) {
@@ -3041,19 +3072,19 @@
         try {
           let sheets = [];
           const minRows = allowSingleRow ? 1 : 2;
-          if ((ext === 'xlsx' || ext === 'xls') && window.XLSX) {
+          if ((ext === 'xlsx' || ext === 'xlsm' || ext === 'xls') && window.XLSX) {
             const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
             wb.SheetNames.forEach(name => {
               const ws = wb.Sheets[name];
               const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
-                .map(r => r.map(cell => String(cell == null ? '' : cell)))
-                .filter(r => r.some(c => c.trim() !== ''));
+                .map(r => r.map(cell => String(cell == null ? '' : cell).replace(/\u00A0/g, ' ').trim()))
+                .filter(r => r.some(c => c !== ''));
               if (rows.length >= minRows) sheets.push(rows);
             });
           } else if (ext === 'csv') {
             const text = typeof e.target.result === 'string'
               ? e.target.result
-              : new TextDecoder('utf-8').decode(new Uint8Array(e.target.result));
+              : decodeCsvBytesSmart(e.target.result);
             const rows = parseCsvText(text);
             if (rows.length >= minRows) sheets.push(rows);
           } else {
@@ -3164,8 +3195,62 @@
       }
     }
 
-    function importSerialSheetRows(rows, normHeader, serialColIdx, stats, touchedRooms, defaultRoom = null, defaultProduct = null) {
-      const roomColIdx = normHeader.findIndex(h => h === 'ROOM' || h === 'ODA' || h === 'ODA ADI');
+    function findSerialColIdx(normHeader) {
+      return normHeader.findIndex(h =>
+        h === 'SERI NO' || h === 'SERIAL NO' || h === 'SERIAL' ||
+        h === 'SERI NUMARASI' || h === 'SERIAL NUMBER' || h === 'SN' ||
+        h === 'SERINO' || h === 'SERIALNO'
+      );
+    }
+
+    function findRoomColIdx(normHeader) {
+      return normHeader.findIndex(h =>
+        h === 'ROOM' || h === 'ODA' || h === 'ODA ADI' || h === 'BOLUM' || h === 'LOCATION' || h === 'LOKASYON'
+      );
+    }
+
+    function findProductColIdx(normHeader) {
+      return normHeader.findIndex(h =>
+        h === 'PRODUCT' || h === 'PRODUCT NAME' || h === 'URUN' || h === 'URUN ADI' ||
+        h === 'ITEM' || h === 'ITEM NAME' || h === 'MALZEME' || h === 'ESYA'
+      );
+    }
+
+    function findQtyColIdx(normHeader) {
+      return normHeader.findIndex(h =>
+        h === 'QUANTITY' || h === 'QTY' || h === 'ADET' || h === 'MIKTAR' || h === 'SAYI' || h === 'COUNT'
+      );
+    }
+
+    function findBestHeaderRowIdx(rows) {
+      const limit = Math.min(rows.length, 12);
+      let fallback = -1;
+      for (let r = 0; r < limit; r++) {
+        const norm = (rows[r] || []).map(h => normalizeExcelHeader(h));
+        const nonEmpty = norm.filter(Boolean).length;
+        if (nonEmpty < 2) continue;
+        if (fallback < 0) fallback = r;
+        if (findSerialColIdx(norm) >= 0) return r;
+        if (findRoomColIdx(norm) >= 0) return r;
+        if (findProductColIdx(norm) >= 0) return r;
+      }
+      return fallback;
+    }
+
+    function parseExcelQty(cellText) {
+      const s = String(cellText || '').replace(/\u00A0/g, ' ').trim();
+      if (!s) return null;
+      const direct = parseFloat(s.replace(/\s+/g, '').replace(',', '.'));
+      if (!isNaN(direct) && /^-?\d+(?:[.,]\d+)?$/.test(s.replace(/\s+/g, ''))) {
+        return Math.max(0, Math.round(direct));
+      }
+      const m = s.match(/^(\d+(?:[.,]\d+)?)\s*(?:adet|pcs|unit|units|tane)?$/i);
+      if (m) return Math.max(0, Math.round(parseFloat(m[1].replace(',', '.'))));
+      return null;
+    }
+
+    function importSerialSheetRows(rows, headerRowIdx, normHeader, serialColIdx, stats, touchedRooms, defaultRoom = null, defaultProduct = null) {
+      const roomColIdx = findRoomColIdx(normHeader);
       const prodColIdx = normHeader.findIndex(h =>
         h === 'LAPTOP' || h === 'LAPTOP MODEL' || h === 'PC' || h === 'BILGISAYAR' ||
         h === 'PRODUCT' || h === 'URUN' || h === 'URUN ADI' ||
@@ -3173,11 +3258,11 @@
       );
       const statusColIdx = normHeader.findIndex(h => h === 'DURUM' || h === 'STATUS');
 
-      for (let r = 1; r < rows.length; r++) {
+      for (let r = headerRowIdx + 1; r < rows.length; r++) {
         const row = rows[r];
         if (!row || serialColIdx >= row.length) continue;
         const serialNo = String(row[serialColIdx] || '').trim();
-        if (!serialNo) continue; // Boş şablon satırlarını atla
+        if (!serialNo) continue;
 
         const roomName = (roomColIdx >= 0 && roomColIdx < row.length ? String(row[roomColIdx] || '').trim() : '');
         const prodName = (prodColIdx >= 0 && prodColIdx < row.length ? String(row[prodColIdx] || '').trim() : '');
@@ -3208,6 +3293,25 @@
         const targetRoom = ctx.targetRoomId ? state.rooms.find(r => r.id === ctx.targetRoomId) : null;
         const targetProd = ctx.targetProductId ? state.products.find(p => p.id === ctx.targetProductId) : null;
 
+        const serialSheets = [];
+        sheets.forEach(rows => {
+          if (!rows || rows.length === 0) return;
+          const limit = Math.min(rows.length, 12);
+          for (let r = 0; r < limit; r++) {
+            const normHeader = (rows[r] || []).map(h => normalizeExcelHeader(h));
+            const serialColIdx = findSerialColIdx(normHeader);
+            if (serialColIdx >= 0) {
+              serialSheets.push({ rows, headerRowIdx: r, normHeader, serialColIdx });
+              break;
+            }
+          }
+        });
+
+        if (serialSheets.length === 0 && !(targetRoom && targetProd)) {
+          showToast(T("Dosyada 'SERİ NO' / 'SERIAL NO' sütun başlığı bulunamadı!", "No 'SERIAL NO' header column found in file!"), 'error');
+          return;
+        }
+
         if (replaceExisting) {
           if (targetRoom && targetProd) {
             if (!targetRoom.serials) targetRoom.serials = {};
@@ -3225,23 +3329,11 @@
           }
         }
 
-        const serialSheets = [];
-        sheets.forEach(rows => {
-          if (!rows || rows.length === 0) return;
-          const normHeader = rows[0].map(h => normalizeExcelHeader(h));
-          const serialColIdx = normHeader.findIndex(h =>
-            h === 'SERI NO' || h === 'SERIAL NO' || h === 'SERIAL' ||
-            h === 'SERI NUMARASI' || h === 'SERIAL NUMBER' || h === 'SN'
-          );
-          if (serialColIdx >= 0) serialSheets.push({ rows, normHeader, serialColIdx });
-        });
-
         if (serialSheets.length > 0) {
           serialSheets.forEach(s => {
-            importSerialSheetRows(s.rows, s.normHeader, s.serialColIdx, stats, allTouchedRooms, targetRoom, targetProd);
+            importSerialSheetRows(s.rows, s.headerRowIdx, s.normHeader, s.serialColIdx, stats, allTouchedRooms, targetRoom, targetProd);
           });
         } else if (targetRoom && targetProd) {
-          // Başlıksız basit 1-2-3 sütunlu seri no listesi
           sheets[0].forEach(row => {
             if (!row || row.length === 0) return;
             let sNo = '';
@@ -3252,22 +3344,14 @@
               const c0 = String(row[0] || '').trim();
               const c1 = String(row[1] || '').trim();
               const c2 = String(row[2] || '').trim();
-              if (/^\d+$/.test(c0) && c1) {
-                sNo = c1;
-                status = c2;
-              } else {
-                sNo = c0;
-                status = c1;
-              }
+              if (/^\d+$/.test(c0) && c1) { sNo = c1; status = c2; }
+              else { sNo = c0; status = c1; }
             }
             if (!sNo) return;
             const hCheck = normalizeExcelHeader(sNo);
             if (hCheck === 'SERI NO' || hCheck === 'SERIAL NO' || hCheck === 'NO') return;
             upsertExcelSerial(targetRoom, targetProd, sNo, status || T('Aktif', 'Active'), stats, allTouchedRooms);
           });
-        } else {
-          showToast(T("Dosyada 'SERİ NO' / 'SERIAL NO' sütun başlığı bulunamadı!", "No 'SERIAL NO' header column found in file!"), 'error');
-          return;
         }
 
         stats.roomsImported = allTouchedRooms.size;
@@ -3286,40 +3370,111 @@
         return;
       }
 
-      // GENEL ENVANTER MATRİS + SERİ NO IMPORT
+      // GENEL ENVANTER (DETAY + MATRİS + TERS MATRİS + SERİ NO) IMPORT
+      const backupRooms = replaceExisting ? cloneRoomsList(state.rooms, false) : null;
       if (replaceExisting) {
         state.rooms = [];
       }
 
       sheets.forEach(rows => {
         if (!rows || rows.length < 2) return;
-        const header = rows[0].map(h => String(h || '').trim());
-        if (header.length < 2) return;
+        const headerRowIdx = findBestHeaderRowIdx(rows);
+        if (headerRowIdx < 0 || headerRowIdx >= rows.length - 1) return;
+
+        const header = rows[headerRowIdx].map(h => String(h || '').trim());
         const normHeader = header.map(normalizeExcelHeader);
+        if (normHeader.filter(Boolean).length < 2) return;
 
-        const serialColIdx = normHeader.findIndex(h =>
-          h === 'SERI NO' || h === 'SERIAL NO' || h === 'SERIAL' ||
-          h === 'SERI NUMARASI' || h === 'SERIAL NUMBER' || h === 'SN'
-        );
+        const serialColIdx = findSerialColIdx(normHeader);
+        const roomColIdx = findRoomColIdx(normHeader);
+        const prodColIdx = findProductColIdx(normHeader);
+        const qtyColIdx = findQtyColIdx(normHeader);
 
-        if (serialColIdx >= 0) {
-          importSerialSheetRows(rows, normHeader, serialColIdx, stats, allTouchedRooms, null, null);
+        if (roomColIdx >= 0 && prodColIdx >= 0 && qtyColIdx >= 0) {
+          // Detay / Satır Listesi (Room | Note | Product | Quantity | Serial Table)
+          const noteColIdx = normHeader.findIndex(h => h === 'NOTE' || h === 'ACIKLAMA' || h === 'NOT');
+          const serialListColIdx = normHeader.findIndex(h => h.includes('SERI NO TABLOSU') || h.includes('SERIAL TABLE') || h === 'SERI NOLAR' || h === 'SERIALS');
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            if (!row) continue;
+            const roomName = String(row[roomColIdx] || '').trim();
+            const prodName = String(row[prodColIdx] || '').trim();
+            const qtyVal = parseExcelQty(row[qtyColIdx]);
+            if (!roomName || !prodName) continue;
+            const nr = normalizeExcelHeader(roomName);
+            if (nr === 'ROOM' || nr === 'ODA' || nr === 'TOTAL' || nr === 'TOPLAM' || nr.startsWith('GENEL TOPLAM')) continue;
+
+            const room = findOrCreateRoomFromExcel(roomName);
+            if (!room.items) room.items = {};
+            if (noteColIdx >= 0 && row[noteColIdx] && !room.note) room.note = String(row[noteColIdx]).trim();
+            allTouchedRooms.add(room.id);
+            const prod = findOrCreateProductFromExcel(prodName, stats);
+            if (qtyVal !== null && (qtyVal > 0 || Object.prototype.hasOwnProperty.call(room.items, prod.id))) {
+              room.items[prod.id] = qtyVal;
+              stats.cellsUpdated++;
+            }
+            if (serialListColIdx >= 0 && row[serialListColIdx]) {
+              String(row[serialListColIdx]).split('|').forEach(chunk => {
+                let part = chunk.trim().replace(/^#\d+\s*/, '');
+                if (!part) return;
+                let st = T('Aktif', 'Active');
+                const m = part.match(/^(.*?)\s*[\[\(]([^\]\)]+)[\]\)]\s*$/);
+                let sNo = part;
+                if (m) { sNo = m[1].trim(); st = m[2].trim(); }
+                if (sNo) upsertExcelSerial(room, prod, sNo, st, stats, allTouchedRooms);
+              });
+            }
+          }
+        } else if (serialColIdx >= 0) {
+          importSerialSheetRows(rows, headerRowIdx, normHeader, serialColIdx, stats, allTouchedRooms, null, null);
+        } else if (prodColIdx >= 0 && prodColIdx === normHeader.findIndex(Boolean)) {
+          // Ters Matris: Product | Total | Oda 1 | Oda 2 ...
+          const colToRoom = {};
+          for (let c = prodColIdx + 1; c < header.length; c++) {
+            const rawRoom = header[c];
+            const nh = normHeader[c];
+            if (!rawRoom || nh === 'TOTAL' || nh === 'TOPLAM' || nh === 'GENEL TOPLAM') continue;
+            const rm = findOrCreateRoomFromExcel(rawRoom);
+            if (!rm.items) rm.items = {};
+            colToRoom[c] = rm;
+            allTouchedRooms.add(rm.id);
+          }
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            if (!row || prodColIdx >= row.length) continue;
+            const prodName = String(row[prodColIdx] || '').trim();
+            const np = normalizeExcelHeader(prodName);
+            if (!prodName || np === 'TOTAL' || np === 'TOPLAM' || np.startsWith('GENEL TOPLAM')) continue;
+            const prod = findOrCreateProductFromExcel(prodName, stats);
+            Object.keys(colToRoom).forEach(colKey => {
+              const cIdx = Number(colKey);
+              const rm = colToRoom[cIdx];
+              if (cIdx >= row.length) return;
+              const qtyVal = parseExcelQty(row[cIdx]);
+              if (qtyVal !== null && (qtyVal > 0 || Object.prototype.hasOwnProperty.call(rm.items, prod.id))) {
+                rm.items[prod.id] = qtyVal;
+                stats.cellsUpdated++;
+              }
+            });
+          }
         } else {
-          // Matris formatı: Room | kablolu mouse | HyperX headset | logitec | ...
+          // Standart Matris formatı: Room | kablolu mouse | HyperX headset | logitec | ...
+          const rCol = roomColIdx >= 0 ? roomColIdx : Math.max(0, normHeader.findIndex(Boolean));
           const colToProduct = {};
-          for (let c = 1; c < header.length; c++) {
+          for (let c = rCol + 1; c < header.length; c++) {
             const rawProd = header[c];
-            if (!rawProd) continue;
+            const nh = normHeader[c];
+            if (!rawProd || nh === 'TOTAL' || nh === 'TOPLAM' || nh === 'GENEL TOPLAM') continue;
             colToProduct[c] = findOrCreateProductFromExcel(rawProd, stats);
           }
 
-          for (let r = 1; r < rows.length; r++) {
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
             const row = rows[r];
-            if (!row || row.length === 0) continue;
-            const roomName = String(row[0] || '').trim();
-            if (!roomName) continue; // Boş oda satırlarını atla
+            if (!row || rCol >= row.length) continue;
+            const roomName = String(row[rCol] || '').trim();
+            if (!roomName) continue;
             const normRoom = normalizeExcelHeader(roomName);
-            if (normRoom === 'ROOM' || normRoom === 'ODA' || normRoom.startsWith('GENEL TOPLAM')) continue;
+            if (normRoom === 'ROOM' || normRoom === 'ODA' || normRoom === 'ODA ADI' || normRoom === 'TOTAL' || normRoom === 'TOPLAM' || normRoom.startsWith('GENEL TOPLAM')) continue;
 
             const room = findOrCreateRoomFromExcel(roomName);
             if (!room.items) room.items = {};
@@ -3329,15 +3484,10 @@
               const cIdx = Number(colKey);
               const prod = colToProduct[cIdx];
               if (cIdx >= row.length) return;
-              const cellText = String(row[cIdx] || '').trim();
-              if (!cellText) return;
-              const parsed = parseFloat(cellText.replace(',', '.'));
-              if (!isNaN(parsed)) {
-                const qty = Math.max(0, Math.round(parsed));
-                if (qty > 0 || Object.prototype.hasOwnProperty.call(room.items, prod.id)) {
-                  room.items[prod.id] = qty;
-                  stats.cellsUpdated++;
-                }
+              const qtyVal = parseExcelQty(row[cIdx]);
+              if (qtyVal !== null && (qtyVal > 0 || Object.prototype.hasOwnProperty.call(room.items, prod.id))) {
+                room.items[prod.id] = qtyVal;
+                stats.cellsUpdated++;
               }
             });
           }
@@ -3345,6 +3495,12 @@
       });
 
       stats.roomsImported = allTouchedRooms.size;
+      if (stats.roomsImported === 0 && stats.cellsUpdated === 0 && stats.serialsImported === 0 && stats.serialsUpdated === 0) {
+        if (replaceExisting && backupRooms) state.rooms = backupRooms;
+        showToast(T('Dosyada içe aktarılacak oda/ürün satırı bulunamadı!', 'No importable room/product rows found in file!'), 'error');
+        return;
+      }
+
       if (state.rooms.length > 0 && (!state.currentRoomId || !state.rooms.some(r => r.id === state.currentRoomId))) {
         state.currentRoomId = state.rooms[0].id;
       }

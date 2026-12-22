@@ -4,7 +4,10 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace EnvanterSayimApp
@@ -25,12 +28,14 @@ namespace EnvanterSayimApp
         // =====================================================================
         public static void ExportToXlsx(InventoryStore store, string filePath)
         {
+            AppHelper.SyncActivePageRooms(store);
             bool isEn = store.Language == "en";
-            string sheet1Name = isEn ? "Inventory" : "Envanter";
-            string sheet2Name = isEn ? "Laptop_Serials" : "Laptop_Seri_Nolar";
+            string sheet1Name = SanitizeSheetName(isEn ? "Inventory" : "Envanter");
+            string sheet2Name = SanitizeSheetName(isEn ? "Laptop_Serials" : "Laptop_Seri_Nolar");
 
             // Sheet 1 (Matris): Room | Ürün 1 | Ürün 2 | ...
-            var products = store.Products.ToList();
+            var products = (store.Products ?? new List<ProductItem>()).ToList();
+            var rooms = (store.Rooms ?? new List<RoomData>()).ToList();
             var sheet1Rows = new List<List<object>>();
 
             var header1 = new List<object> { "Room" };
@@ -38,9 +43,9 @@ namespace EnvanterSayimApp
                 header1.Add(AppHelper.LocalizeText(p.Name, isEn));
             sheet1Rows.Add(header1);
 
-            foreach (var room in store.Rooms)
+            foreach (var room in rooms)
             {
-                var row = new List<object> { room.Name };
+                var row = new List<object> { room.Name ?? "" };
                 foreach (var p in products)
                 {
                     int qty = room.GetQuantity(p.Id);
@@ -55,11 +60,7 @@ namespace EnvanterSayimApp
             // Sheet 2 (Laptop/PC Seri Numaraları): Room | Laptop | NO | SERİ NO | DURUM
             var sheet2Rows = BuildLaptopSheetRows(store, null, null);
 
-            // .xlsx (OpenXML ZIP) dosyasını oluştur
-            if (File.Exists(filePath)) File.Delete(filePath);
-
-            using (var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write))
-            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+            WriteXlsxSafely(filePath, zip =>
             {
                 WriteZipText(zip, "[Content_Types].xml", BuildContentTypesXml());
                 WriteZipText(zip, "_rels/.rels", BuildRootRelsXml());
@@ -68,7 +69,7 @@ namespace EnvanterSayimApp
                 WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
                 WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(sheet1Rows, new[] { 20.0 }, 18.0));
                 WriteZipText(zip, "xl/worksheets/sheet2.xml", BuildWorksheetXml(sheet2Rows, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
-            }
+            });
         }
 
         // =====================================================================
@@ -76,14 +77,12 @@ namespace EnvanterSayimApp
         // =====================================================================
         public static void ExportLaptopsToXlsx(InventoryStore store, string filePath, RoomData filterRoom = null, ProductItem filterProduct = null)
         {
+            AppHelper.SyncActivePageRooms(store);
             bool isEn = store.Language == "en";
-            string sheetName = isEn ? "Laptop_List" : "Laptop_Listesi";
+            string sheetName = SanitizeSheetName(isEn ? "Laptop_List" : "Laptop_Listesi");
             var rows = BuildLaptopSheetRows(store, filterRoom, filterProduct);
 
-            if (File.Exists(filePath)) File.Delete(filePath);
-
-            using (var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write))
-            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+            WriteXlsxSafely(filePath, zip =>
             {
                 WriteZipText(zip, "[Content_Types].xml", BuildSingleSheetContentTypesXml());
                 WriteZipText(zip, "_rels/.rels", BuildRootRelsXml());
@@ -91,11 +90,12 @@ namespace EnvanterSayimApp
                 WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
                 WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
                 WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, new[] { 20.0, 22.0, 8.0, 28.0, 22.0 }, 20.0));
-            }
+            });
         }
 
         public static void ExportLaptopsToCsv(InventoryStore store, string filePath, RoomData filterRoom = null, ProductItem filterProduct = null)
         {
+            AppHelper.SyncActivePageRooms(store);
             var rows = BuildLaptopSheetRows(store, filterRoom, filterProduct);
             var sb = new StringBuilder();
             foreach (var row in rows)
@@ -107,7 +107,7 @@ namespace EnvanterSayimApp
                 });
                 sb.AppendLine(string.Join(";", cells));
             }
-            File.WriteAllText(filePath, sb.ToString(), new UTF8Encoding(true));
+            WriteTextSafely(filePath, sb.ToString(), new UTF8Encoding(true));
         }
 
         // =====================================================================
@@ -116,7 +116,7 @@ namespace EnvanterSayimApp
         public static void ExportComparisonToXlsx(InventoryStore store, string page1Label, string page2Label, List<ComparisonRow> items, string filePath)
         {
             bool isEn = store.Language == "en";
-            string sheetName = isEn ? "Comparison" : "Karsilastirma";
+            string sheetName = SanitizeSheetName(isEn ? "Comparison" : "Karsilastirma");
             var rows = new List<List<object>>
             {
                 new List<object>
@@ -129,7 +129,7 @@ namespace EnvanterSayimApp
                 }
             };
 
-            foreach (var it in items)
+            foreach (var it in (items ?? new List<ComparisonRow>()))
             {
                 string diffText = it.Diff > 0 ? "+" + it.Diff : it.Diff.ToString();
                 rows.Add(new List<object>
@@ -142,9 +142,7 @@ namespace EnvanterSayimApp
                 });
             }
 
-            if (File.Exists(filePath)) File.Delete(filePath);
-            using (var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write))
-            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+            WriteXlsxSafely(filePath, zip =>
             {
                 WriteZipText(zip, "[Content_Types].xml", BuildSingleSheetContentTypesXml());
                 WriteZipText(zip, "_rels/.rels", BuildRootRelsXml());
@@ -152,13 +150,46 @@ namespace EnvanterSayimApp
                 WriteZipText(zip, "xl/_rels/workbook.xml.rels", BuildSingleSheetWorkbookRelsXml());
                 WriteZipText(zip, "xl/styles.xml", BuildStylesXml());
                 WriteZipText(zip, "xl/worksheets/sheet1.xml", BuildWorksheetXml(rows, new[] { 30.0, 24.0, 24.0, 14.0, 16.0 }, 20.0));
+            });
+        }
+
+        private static void WriteXlsxSafely(string filePath, Action<ZipArchive> populate)
+        {
+            try
+            {
+                string tmpPath = filePath + ".tmp_" + Guid.NewGuid().ToString("N").Substring(0, 6);
+                using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+                {
+                    populate(zip);
+                }
+
+                if (File.Exists(filePath))
+                    File.Delete(filePath);
+                File.Move(tmpPath, filePath);
+            }
+            catch (IOException)
+            {
+                throw new IOException("Bu Excel dosyası şu anda başka bir programda (Excel'de) açık! Lütfen önce dosyayı kapatın veya farklı bir isimle kaydedin.");
+            }
+        }
+
+        private static void WriteTextSafely(string filePath, string content, Encoding encoding)
+        {
+            try
+            {
+                File.WriteAllText(filePath, content, encoding);
+            }
+            catch (IOException)
+            {
+                throw new IOException("Bu dosya şu anda başka bir programda (Excel'de) açık! Lütfen önce dosyayı kapatın veya farklı bir isimle kaydedin.");
             }
         }
 
         private static List<List<object>> BuildLaptopSheetRows(InventoryStore store, RoomData filterRoom, ProductItem filterProduct)
         {
             bool isEn = store.Language == "en";
-            var products = store.Products.ToList();
+            var products = (store.Products ?? new List<ProductItem>()).ToList();
             var rows = new List<List<object>>();
             rows.Add(new List<object>
             {
@@ -169,11 +200,12 @@ namespace EnvanterSayimApp
                 isEn ? "STATUS" : "DURUM"
             });
 
-            var targetRooms = filterRoom != null ? new List<RoomData> { filterRoom } : store.Rooms;
+            var targetRooms = filterRoom != null ? new List<RoomData> { filterRoom } : (store.Rooms ?? new List<RoomData>());
             bool anySerialWritten = false;
 
             foreach (var room in targetRooms)
             {
+                if (room.Items == null) continue;
                 foreach (var item in room.Items)
                 {
                     if (filterProduct != null && item.ProductId != filterProduct.Id) continue;
@@ -194,7 +226,7 @@ namespace EnvanterSayimApp
                         {
                             rows.Add(new List<object>
                             {
-                                room.Name,
+                                room.Name ?? "",
                                 prodLabel,
                                 i + 1,
                                 serials[i].SerialNo ?? "",
@@ -206,14 +238,14 @@ namespace EnvanterSayimApp
                     }
 
                     // Adet > kayıtlı seri no ise kullanıcının Excel'de rahat doldurması için kalan boş şablon satırlarını ekle
-                    int targetRows = Math.Min(item.Quantity, 50);
+                    int targetRows = Math.Min(Math.Max(0, item.Quantity), 50);
                     if ((isLaptop || filterProduct != null) && targetRows > writtenForThis)
                     {
                         for (int k = writtenForThis + 1; k <= targetRows; k++)
                         {
                             rows.Add(new List<object>
                             {
-                                room.Name,
+                                room.Name ?? "",
                                 prodLabel,
                                 k,
                                 "",
@@ -227,12 +259,21 @@ namespace EnvanterSayimApp
             // Hiç satır yoksa kullanıcıya hazır örnek başlık altı boş şablon satırı bırak
             if (!anySerialWritten && rows.Count == 1)
             {
-                string defaultRoom = filterRoom != null ? filterRoom.Name : (store.Rooms.FirstOrDefault()?.Name ?? "inventory");
+                string defaultRoom = filterRoom != null ? filterRoom.Name : (store.Rooms?.FirstOrDefault()?.Name ?? "inventory");
                 string defaultProd = filterProduct != null ? AppHelper.LocalizeText(filterProduct.Name, isEn) : "dell laptop";
                 rows.Add(new List<object> { defaultRoom, defaultProd, 1, "", isEn ? "Active" : "Aktif" });
             }
 
             return rows;
+        }
+
+        private static string SanitizeSheetName(string name)
+        {
+            string s = string.IsNullOrWhiteSpace(name) ? "Sheet1" : name.Trim();
+            foreach (char bad in new[] { '\\', '/', '?', '*', '[', ']', ':' })
+                s = s.Replace(bad, '_');
+            if (s.Length > 31) s = s.Substring(0, 31);
+            return s;
         }
 
         private static void WriteZipText(ZipArchive zip, string entryName, string content)
@@ -319,7 +360,6 @@ namespace EnvanterSayimApp
 
         private static string BuildStylesXml()
         {
-            // Style 0: normal, Style 1: Header (koyu arka plan, beyaz kalın yazı, kenarlık), Style 2: Veri hücresi (kenarlıklı)
             return @"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>
 <styleSheet xmlns=""http://schemas.openxmlformats.org/spreadsheetml/2006/main"">
   <fonts count=""2"">
@@ -344,10 +384,10 @@ namespace EnvanterSayimApp
   <cellStyleXfs count=""1""><xf numFmtId=""0"" fontId=""0"" fillId=""0"" borderId=""0""/></cellStyleXfs>
   <cellXfs count=""3"">
     <xf numFmtId=""0"" fontId=""0"" fillId=""0"" borderId=""0"" xfId=""0""/>
-    <xf numFmtId=""0"" fontId=""1"" fillId=""2"" borderId=""1"" xfId=""0"" applyFont=""1"" applyFill=""1"" applyBorder=""1"">
+    <xf numFmtId=""0"" fontId=""1"" fillId=""2"" borderId=""1"" xfId=""0"" applyFont=""1"" applyFill=""1"" applyBorder=""1"" applyAlignment=""1"">
       <alignment horizontal=""left"" vertical=""center""/>
     </xf>
-    <xf numFmtId=""0"" fontId=""0"" fillId=""0"" borderId=""1"" xfId=""0"" applyBorder=""1"">
+    <xf numFmtId=""0"" fontId=""0"" fillId=""0"" borderId=""1"" xfId=""0"" applyBorder=""1"" applyAlignment=""1"">
       <alignment vertical=""center""/>
     </xf>
   </cellXfs>
@@ -356,7 +396,7 @@ namespace EnvanterSayimApp
 
         private static string BuildWorksheetXml(List<List<object>> rows, double[] fixedWidths, double defaultWidth)
         {
-            int maxCols = rows.Count > 0 ? rows.Max(r => r.Count) : 1;
+            int maxCols = Math.Max(1, rows.Count > 0 ? rows.Max(r => r.Count) : 1);
             var sb = new StringBuilder();
             sb.AppendLine(@"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>");
             sb.AppendLine(@"<worksheet xmlns=""http://schemas.openxmlformats.org/spreadsheetml/2006/main"">");
@@ -392,7 +432,7 @@ namespace EnvanterSayimApp
                     }
                     else
                     {
-                        sb.AppendLine($@"      <c r=""{colRef}"" t=""inlineStr"" s=""{styleIdx}""><is><t>{XmlEscape(val.ToString())}</t></is></c>");
+                        sb.AppendLine($@"      <c r=""{colRef}"" t=""inlineStr"" s=""{styleIdx}""><is><t xml:space=""preserve"">{XmlEscape(val.ToString())}</t></is></c>");
                     }
                 }
                 sb.AppendLine("    </row>");
@@ -422,10 +462,9 @@ namespace EnvanterSayimApp
             foreach (char ch in cellRef)
             {
                 if (char.IsLetter(ch))
-                {
                     col = col * 26 + (char.ToUpperInvariant(ch) - 'A' + 1);
-                }
-                else break;
+                else
+                    break;
             }
             return Math.Max(0, col - 1);
         }
@@ -433,98 +472,326 @@ namespace EnvanterSayimApp
         private static string XmlEscape(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("&", "&amp;")
-                    .Replace("<", "&lt;")
-                    .Replace(">", "&gt;")
-                    .Replace("\"", "&quot;")
-                    .Replace("'", "&apos;");
+            var sb = new StringBuilder(s.Length);
+            foreach (char ch in s)
+            {
+                // Geçersiz XML 1.0 kontrol karakterlerini temizle
+                if (ch < 0x20 && ch != '\t' && ch != '\r' && ch != '\n') continue;
+                switch (ch)
+                {
+                    case '&': sb.Append("&amp;"); break;
+                    case '<': sb.Append("&lt;"); break;
+                    case '>': sb.Append("&gt;"); break;
+                    case '"': sb.Append("&quot;"); break;
+                    case '\'': sb.Append("&apos;"); break;
+                    default: sb.Append(ch); break;
+                }
+            }
+            return sb.ToString();
         }
 
         // =====================================================================
-        // 2. GERÇEK .XLSX VE .CSV IMPORT (MATRİS + LAPTOP SERİ NO DESTEKLİ)
+        // 2. GERÇEK .XLSX / .XLSM / .XLS / .CSV IMPORT
+        //    (MATRİS + TERS MATRİS + DETAY SATIR + LAPTOP SERİ NO TAM DESTEKLİ)
         // =====================================================================
         public static ExcelImportResult ImportFromExcelOrCsv(InventoryStore store, string filePath, bool replaceExistingRooms)
         {
-            var result = new ExcelImportResult();
-            string ext = Path.GetExtension(filePath)?.ToLowerInvariant() ?? "";
-
-            var allSheets = new List<List<List<string>>>();
-
-            if (ext == ".xlsx")
-            {
-                allSheets = ReadXlsxSheets(filePath);
-            }
-            else
-            {
-                var csvRows = ReadCsvRows(filePath);
-                if (csvRows.Count > 0) allSheets.Add(csvRows);
-            }
-
+            AppHelper.SyncActivePageRooms(store);
+            var allSheets = ReadAnySpreadsheetSheets(filePath);
             if (allSheets.Count == 0)
                 throw new Exception("Dosyada okunabilir veri bulunamadı.");
 
+            // Güvenli değiştirme: önce yedeğini al; hiçbir satır işlenemezse mevcut odaları kaybetme!
+            var backupRooms = replaceExistingRooms ? AppHelper.CloneRooms(store.Rooms, false) : null;
             if (replaceExistingRooms)
-            {
                 store.Rooms.Clear();
-            }
 
+            var result = new ExcelImportResult();
             var allTouchedRooms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var sheetRows in allSheets)
             {
                 if (sheetRows == null || sheetRows.Count < 2) continue;
 
-                var header = sheetRows[0].Select(h => (h ?? "").Trim()).ToList();
-                if (header.Count < 2) continue;
+                int headerRowIdx = FindBestHeaderRow(sheetRows);
+                if (headerRowIdx < 0 || headerRowIdx >= sheetRows.Count - 1) continue;
 
-                // Bu sekme bir "Laptop Seri No Tablosu" mu? (SERİ NO / SERIAL NO başlığı içeriyorsa)
+                var header = sheetRows[headerRowIdx].Select(h => CleanCell(h)).ToList();
                 var normHeader = header.Select(NormalizeHeader).ToList();
-                int serialColIdx = normHeader.FindIndex(h =>
-                    h == "SERI NO" || h == "SERIAL NO" || h == "SERIAL" ||
-                    h == "SERI NUMARASI" || h == "SERIAL NUMBER" || h == "SN");
+                if (normHeader.Count(h => !string.IsNullOrEmpty(h)) < 2) continue;
 
-                if (serialColIdx >= 0)
+                // 1) Laptop Seri No Tablosu mu? (SERİ NO / SERIAL NO başlığı içeriyorsa — ancak "Serial Table" gibi özet rapor sütununu detay tablosundan ayır!)
+                int serialColIdx = FindSerialColumnIndex(normHeader);
+                int detailQtyColIdx = FindQuantityColumnIndex(normHeader);
+                int detailProdColIdx = FindProductColumnIndex(normHeader);
+                int detailRoomColIdx = FindRoomColumnIndex(normHeader);
+
+                if (detailRoomColIdx >= 0 && detailProdColIdx >= 0 && detailQtyColIdx >= 0)
                 {
-                    ImportSerialSheet(store, sheetRows, normHeader, serialColIdx, result, allTouchedRooms);
+                    // 2) Satır / Detay Tablosu (Room | Note | Product | Quantity | Serial Table...)
+                    ImportDetailSheet(store, sheetRows, headerRowIdx, normHeader, detailRoomColIdx, detailProdColIdx, detailQtyColIdx, result, allTouchedRooms);
+                }
+                else if (serialColIdx >= 0)
+                {
+                    // 1) Laptop Seri No Tablosu (Room | Laptop | NO | SERİ NO | DURUM)
+                    ImportSerialSheet(store, sheetRows, headerRowIdx, normHeader, serialColIdx, result, allTouchedRooms);
+                }
+                else if (IsTransposedProductMatrix(normHeader))
+                {
+                    // 3) Ters Matris (Product | Total | Oda 1 | Oda 2 | ...)
+                    ImportTransposedMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms);
                 }
                 else
                 {
-                    // Matris formatı: | Room | kablolu mouse | HyperX headset | logitec | ...
-                    ImportMatrixSheet(store, sheetRows, header, result, allTouchedRooms);
+                    // 4) Standart Matris (Room | kablolu mouse | HyperX headset | logitec | ...)
+                    ImportMatrixSheet(store, sheetRows, headerRowIdx, header, normHeader, result, allTouchedRooms);
                 }
             }
 
             result.RoomsImported = allTouchedRooms.Count;
+
+            if (result.RoomsImported == 0 && result.CellEntriesUpdated == 0 && result.SerialsImported == 0 && result.SerialsUpdated == 0)
+            {
+                if (replaceExistingRooms && backupRooms != null)
+                {
+                    store.Rooms.Clear();
+                    store.Rooms.AddRange(backupRooms);
+                }
+                throw new Exception("Dosyada içe aktarılacak oda/ürün satırı bulunamadı.\n\nDesteklenen formatlar:\n• Matris: Room | ürün1 | ürün2 ...\n• Liste: Room | Product | Quantity\n• Laptop: Room | Laptop | NO | SERİ NO | DURUM");
+            }
+
+            AppHelper.SyncActivePageRooms(store);
             return result;
         }
 
-        private static void ImportMatrixSheet(InventoryStore store, List<List<string>> rows, List<string> header, ExcelImportResult result, HashSet<string> touchedRooms)
+        private static int FindBestHeaderRow(List<List<string>> rows)
         {
-            // Sütun 1..N arası ürün adları
-            var colToProduct = new Dictionary<int, ProductItem>();
+            int limit = Math.Min(rows.Count, 12);
+            int fallbackMultiCol = -1;
 
-            for (int c = 1; c < header.Count; c++)
+            for (int r = 0; r < limit; r++)
             {
-                string rawProdName = (header[c] ?? "").Trim();
+                var row = rows[r];
+                if (row == null) continue;
+                var norm = row.Select(h => NormalizeHeader(CleanCell(h))).ToList();
+                int nonEmpty = norm.Count(x => !string.IsNullOrEmpty(x));
+                if (nonEmpty < 2) continue;
+
+                if (fallbackMultiCol < 0) fallbackMultiCol = r;
+
+                if (FindSerialColumnIndex(norm) >= 0) return r;
+                if (FindRoomColumnIndex(norm) >= 0) return r;
+                if (FindProductColumnIndex(norm) >= 0 && (FindQuantityColumnIndex(norm) >= 0 || nonEmpty >= 2)) return r;
+            }
+            return fallbackMultiCol;
+        }
+
+        private static int FindSerialColumnIndex(List<string> normHeader)
+        {
+            return normHeader.FindIndex(h =>
+                h == "SERI NO" || h == "SERIAL NO" || h == "SERIAL" ||
+                h == "SERI NUMARASI" || h == "SERIAL NUMBER" || h == "SN" ||
+                h == "SERINO" || h == "SERIALNO");
+        }
+
+        private static int FindRoomColumnIndex(List<string> normHeader)
+        {
+            return normHeader.FindIndex(h =>
+                h == "ROOM" || h == "ODA" || h == "ODA ADI" || h == "BOLUM" || h == "LOCATION" || h == "LOKASYON");
+        }
+
+        private static int FindProductColumnIndex(List<string> normHeader)
+        {
+            return normHeader.FindIndex(h =>
+                h == "PRODUCT" || h == "PRODUCT NAME" || h == "URUN" || h == "URUN ADI" ||
+                h == "ITEM" || h == "ITEM NAME" || h == "MALZEME" || h == "ESYA");
+        }
+
+        private static int FindQuantityColumnIndex(List<string> normHeader)
+        {
+            return normHeader.FindIndex(h =>
+                h == "QUANTITY" || h == "QTY" || h == "ADET" || h == "MIKTAR" || h == "SAYI" || h == "COUNT");
+        }
+
+        private static bool IsTransposedProductMatrix(List<string> normHeader)
+        {
+            int firstNonEmpty = normHeader.FindIndex(h => !string.IsNullOrEmpty(h));
+            if (firstNonEmpty < 0) return false;
+            string first = normHeader[firstNonEmpty];
+            return first == "PRODUCT" || first == "PRODUCT NAME" || first == "URUN" || first == "URUN ADI" ||
+                   first == "ITEM" || first == "ITEM NAME" || first == "MALZEME" || first == "ESYA";
+        }
+
+        private static void ImportDetailSheet(
+            InventoryStore store,
+            List<List<string>> rows,
+            int headerRowIdx,
+            List<string> normHeader,
+            int roomColIdx,
+            int prodColIdx,
+            int qtyColIdx,
+            ExcelImportResult result,
+            HashSet<string> touchedRooms)
+        {
+            int noteColIdx = normHeader.FindIndex(h => h == "NOTE" || h == "ACIKLAMA" || h == "NOT");
+            int serialListColIdx = normHeader.FindIndex(h =>
+                h.Contains("SERI NO TABLOSU") || h.Contains("SERIAL TABLE") || h == "SERI NOLAR" || h == "SERIALS");
+
+            for (int r = headerRowIdx + 1; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                if (row == null) continue;
+
+                string roomName = roomColIdx < row.Count ? CleanCell(row[roomColIdx]) : "";
+                string prodName = prodColIdx < row.Count ? CleanCell(row[prodColIdx]) : "";
+                string qtyText = qtyColIdx < row.Count ? CleanCell(row[qtyColIdx]) : "";
+
+                if (string.IsNullOrWhiteSpace(roomName) || string.IsNullOrWhiteSpace(prodName)) continue;
+
+                string normRoom = NormalizeHeader(roomName);
+                if (normRoom == "ROOM" || normRoom == "ODA" || normRoom.StartsWith("GENEL TOPLAM") || normRoom == "TOTAL" || normRoom == "TOPLAM")
+                    continue;
+
+                var room = FindOrCreateRoom(store, roomName);
+                if (noteColIdx >= 0 && noteColIdx < row.Count)
+                {
+                    string note = CleanCell(row[noteColIdx]);
+                    if (!string.IsNullOrWhiteSpace(note) && string.IsNullOrWhiteSpace(room.Note))
+                        room.Note = note;
+                }
+                touchedRooms.Add(room.Id);
+
+                var prod = FindOrCreateProduct(store, prodName, result);
+
+                if (TryParseQuantity(qtyText, out int qty))
+                {
+                    if (qty > 0 || room.HasProduct(prod.Id))
+                    {
+                        room.SetQuantity(prod.Id, qty);
+                        result.CellEntriesUpdated++;
+                    }
+                }
+
+                // Eğer "Serial Table (#1 SN-01 [Aktif] | #2 ...)" sütunu varsa onu da otomatik işle
+                if (serialListColIdx >= 0 && serialListColIdx < row.Count)
+                {
+                    string rawSerials = CleanCell(row[serialListColIdx]);
+                    if (!string.IsNullOrWhiteSpace(rawSerials))
+                    {
+                        foreach (var chunk in rawSerials.Split('|'))
+                        {
+                            string part = chunk.Trim();
+                            if (string.IsNullOrWhiteSpace(part)) continue;
+                            part = Regex.Replace(part, @"^#\d+\s*", "");
+                            string st = store.Language == "en" ? "Active" : "Aktif";
+                            var m = Regex.Match(part, @"^(.*?)\s*[\[\(]([^\]\)]+)[\]\)]\s*$");
+                            string sNo = part;
+                            if (m.Success)
+                            {
+                                sNo = m.Groups[1].Value.Trim();
+                                st = m.Groups[2].Value.Trim();
+                            }
+                            if (!string.IsNullOrWhiteSpace(sNo))
+                                UpsertSerial(room, prod, sNo, st, result, touchedRooms);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void ImportTransposedMatrixSheet(
+            InventoryStore store,
+            List<List<string>> rows,
+            int headerRowIdx,
+            List<string> header,
+            List<string> normHeader,
+            ExcelImportResult result,
+            HashSet<string> touchedRooms)
+        {
+            int prodColIdx = normHeader.FindIndex(h => !string.IsNullOrEmpty(h));
+            if (prodColIdx < 0) prodColIdx = 0;
+
+            var colToRoom = new Dictionary<int, RoomData>();
+            for (int c = prodColIdx + 1; c < header.Count; c++)
+            {
+                string rawRoom = CleanCell(header[c]);
+                string nh = normHeader[c];
+                if (string.IsNullOrWhiteSpace(rawRoom)) continue;
+                if (nh == "TOTAL" || nh == "TOPLAM" || nh == "GENEL TOPLAM") continue;
+
+                var room = FindOrCreateRoom(store, rawRoom);
+                colToRoom[c] = room;
+                touchedRooms.Add(room.Id);
+            }
+
+            for (int r = headerRowIdx + 1; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                if (row == null || prodColIdx >= row.Count) continue;
+                string prodName = CleanCell(row[prodColIdx]);
+                if (string.IsNullOrWhiteSpace(prodName)) continue;
+                string np = NormalizeHeader(prodName);
+                if (np == "TOTAL" || np == "TOPLAM" || np.StartsWith("GENEL TOPLAM")) continue;
+
+                var prod = FindOrCreateProduct(store, prodName, result);
+                foreach (var kv in colToRoom)
+                {
+                    if (kv.Key >= row.Count) continue;
+                    string cellText = CleanCell(row[kv.Key]);
+                    if (string.IsNullOrEmpty(cellText)) continue;
+                    if (TryParseQuantity(cellText, out int qty))
+                    {
+                        if (qty > 0 || kv.Value.HasProduct(prod.Id))
+                        {
+                            kv.Value.SetQuantity(prod.Id, qty);
+                            result.CellEntriesUpdated++;
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void ImportMatrixSheet(
+            InventoryStore store,
+            List<List<string>> rows,
+            int headerRowIdx,
+            List<string> header,
+            List<string> normHeader,
+            ExcelImportResult result,
+            HashSet<string> touchedRooms)
+        {
+            int roomColIdx = FindRoomColumnIndex(normHeader);
+            if (roomColIdx < 0)
+            {
+                roomColIdx = normHeader.FindIndex(h => !string.IsNullOrEmpty(h));
+                if (roomColIdx < 0) roomColIdx = 0;
+            }
+
+            // Oda sütunundan sonraki sütunlar ürün adlarıdır
+            var colToProduct = new Dictionary<int, ProductItem>();
+            for (int c = roomColIdx + 1; c < header.Count; c++)
+            {
+                string rawProdName = CleanCell(header[c]);
+                string nh = c < normHeader.Count ? normHeader[c] : "";
                 if (string.IsNullOrWhiteSpace(rawProdName)) continue;
+                if (nh == "TOTAL" || nh == "TOPLAM" || nh == "GENEL TOPLAM") continue;
 
                 var prod = FindOrCreateProduct(store, rawProdName, result);
                 colToProduct[c] = prod;
             }
 
-            for (int r = 1; r < rows.Count; r++)
+            for (int r = headerRowIdx + 1; r < rows.Count; r++)
             {
                 var row = rows[r];
-                if (row == null || row.Count == 0) continue;
+                if (row == null || roomColIdx >= row.Count) continue;
 
-                string roomName = (row[0] ?? "").Trim();
+                string roomName = CleanCell(row[roomColIdx]);
                 // Boş oda satırlarını (örneğin kullanıcının ekran görüntüsündeki 6-7. boş satırlar) atla
                 if (string.IsNullOrWhiteSpace(roomName)) continue;
 
-                // Tekrarlayan başlık veya özet satırı ise atla
-                if (roomName.Equals("Room", StringComparison.OrdinalIgnoreCase) ||
-                    roomName.Equals("Oda", StringComparison.OrdinalIgnoreCase) ||
-                    roomName.StartsWith("GENEL TOPLAM", StringComparison.OrdinalIgnoreCase))
+                string normRoom = NormalizeHeader(roomName);
+                if (normRoom == "ROOM" || normRoom == "ODA" || normRoom == "ODA ADI" ||
+                    normRoom.StartsWith("GENEL TOPLAM") || normRoom == "TOTAL" || normRoom == "TOPLAM")
                     continue;
 
                 var room = FindOrCreateRoom(store, roomName);
@@ -536,14 +803,11 @@ namespace EnvanterSayimApp
                     var prod = kv.Value;
                     if (colIdx >= row.Count) continue;
 
-                    string cellText = (row[colIdx] ?? "").Trim();
+                    string cellText = CleanCell(row[colIdx]);
                     if (string.IsNullOrEmpty(cellText)) continue;
 
-                    // Sayısal değeri ayrıştır (1, 2.0, 15 vb.)
-                    if (double.TryParse(cellText.Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out double dVal))
+                    if (TryParseQuantity(cellText, out int qty))
                     {
-                        int qty = (int)Math.Round(dVal);
-                        if (qty < 0) qty = 0;
                         if (qty > 0 || room.HasProduct(prod.Id))
                         {
                             room.SetQuantity(prod.Id, qty);
@@ -554,9 +818,28 @@ namespace EnvanterSayimApp
             }
         }
 
+        private static bool TryParseQuantity(string cellText, out int qty)
+        {
+            qty = 0;
+            if (string.IsNullOrWhiteSpace(cellText)) return false;
+            string s = cellText.Trim().Replace('\u00A0', ' ').Replace(" ", "");
+            if (double.TryParse(s.Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out double dVal))
+            {
+                qty = Math.Max(0, (int)Math.Round(dVal));
+                return true;
+            }
+            // "5 adet" / "12 pcs" gibi metinlerden baştaki sayıyı yakala
+            var m = Regex.Match(cellText.Trim(), @"^(\d+(?:[.,]\d+)?)\s*(?:adet|pcs|unit|units|tane)?$", RegexOptions.IgnoreCase);
+            if (m.Success && double.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out double d2))
+            {
+                qty = Math.Max(0, (int)Math.Round(d2));
+                return true;
+            }
+            return false;
+        }
+
         // =====================================================================
-        // 2B. SADECE LAPTOPLAR İÇİN AYRI .XLSX / .CSV IMPORT
-        // (Diğer ürünlere ve odalara dokunmadan sadece laptop seri no listelerini yükler)
+        // 2B. SADECE LAPTOPLAR İÇİN AYRI .XLSX / .XLSM / .XLS / .CSV IMPORT
         // =====================================================================
         public static ExcelImportResult ImportLaptopsFromExcelOrCsv(
             InventoryStore store,
@@ -565,20 +848,33 @@ namespace EnvanterSayimApp
             RoomData targetRoom = null,
             ProductItem targetProduct = null)
         {
-            var result = new ExcelImportResult();
-            string ext = Path.GetExtension(filePath)?.ToLowerInvariant() ?? "";
-
-            var allSheets = new List<List<List<string>>>();
-            if (ext == ".xlsx")
-                allSheets = ReadXlsxSheets(filePath);
-            else
-            {
-                var csvRows = ReadCsvRows(filePath);
-                if (csvRows.Count > 0) allSheets.Add(csvRows);
-            }
-
+            AppHelper.SyncActivePageRooms(store);
+            var allSheets = ReadAnySpreadsheetSheets(filePath);
             if (allSheets.Count == 0)
                 throw new Exception("Dosyada okunabilir laptop verisi bulunamadı.");
+
+            // Önce SERİ NO / SERIAL NO başlığı taşıyan sekmeleri (ilk 12 satırda) bul
+            var serialSheets = new List<Tuple<List<List<string>>, int, List<string>, int>>();
+            foreach (var sheetRows in allSheets)
+            {
+                if (sheetRows == null || sheetRows.Count == 0) continue;
+                int limit = Math.Min(sheetRows.Count, 12);
+                for (int r = 0; r < limit; r++)
+                {
+                    var normHeader = sheetRows[r].Select(h => NormalizeHeader(CleanCell(h))).ToList();
+                    int serialColIdx = FindSerialColumnIndex(normHeader);
+                    if (serialColIdx >= 0)
+                    {
+                        serialSheets.Add(Tuple.Create(sheetRows, r, normHeader, serialColIdx));
+                        break;
+                    }
+                }
+            }
+
+            if (serialSheets.Count == 0 && (targetRoom == null || targetProduct == null))
+            {
+                throw new Exception("Laptop listesinde 'SERİ NO' veya 'SERIAL NO' sütun başlığı bulunamadı.\nÖrnek başlık: Room | Laptop | NO | SERİ NO | DURUM");
+            }
 
             if (replaceExistingSerials)
             {
@@ -602,34 +898,19 @@ namespace EnvanterSayimApp
                 }
             }
 
-            // Önce açıkça SERİ NO / SERIAL NO başlığı taşıyan sekmeleri bul
-            var serialSheets = new List<Tuple<List<List<string>>, List<string>, int>>();
-            foreach (var sheetRows in allSheets)
-            {
-                if (sheetRows == null || sheetRows.Count == 0) continue;
-                var header = sheetRows[0].Select(h => (h ?? "").Trim()).ToList();
-                var normHeader = header.Select(NormalizeHeader).ToList();
-                int serialColIdx = normHeader.FindIndex(h =>
-                    h == "SERI NO" || h == "SERIAL NO" || h == "SERIAL" ||
-                    h == "SERI NUMARASI" || h == "SERIAL NUMBER" || h == "SN");
-                if (serialColIdx >= 0)
-                {
-                    serialSheets.Add(Tuple.Create(sheetRows, normHeader, serialColIdx));
-                }
-            }
-
+            var result = new ExcelImportResult();
             var allTouchedRooms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             if (serialSheets.Count > 0)
             {
                 foreach (var tuple in serialSheets)
                 {
-                    ImportSerialSheet(store, tuple.Item1, tuple.Item2, tuple.Item3, result, allTouchedRooms, targetRoom, targetProduct);
+                    ImportSerialSheet(store, tuple.Item1, tuple.Item2, tuple.Item3, tuple.Item4, result, allTouchedRooms, targetRoom, targetProduct);
                 }
             }
             else if (targetRoom != null && targetProduct != null)
             {
-                // Tek laptop tablosundan yükleniyorsa ve başlık yoksa (ör. düz 1 veya 2 sütunlu seri no listesi)
+                // Tek laptop tablosundan yükleniyorsa ve başlık yoksa (düz 1-2-3 sütunlu seri no listesi)
                 var sheetRows = allSheets[0];
                 foreach (var row in sheetRows)
                 {
@@ -638,14 +919,13 @@ namespace EnvanterSayimApp
                     string status = "";
                     if (row.Count == 1)
                     {
-                        sNo = (row[0] ?? "").Trim();
+                        sNo = CleanCell(row[0]);
                     }
                     else
                     {
-                        string c0 = (row[0] ?? "").Trim();
-                        string c1 = (row[1] ?? "").Trim();
-                        string c2 = row.Count > 2 ? (row[2] ?? "").Trim() : "";
-                        // Eğer 1. sütun sıra numarası (1, 2, 3...) ise 2. sütun seri no, 3. sütun durumdur
+                        string c0 = CleanCell(row[0]);
+                        string c1 = CleanCell(row[1]);
+                        string c2 = row.Count > 2 ? CleanCell(row[2]) : "";
                         if (int.TryParse(c0, out _) && !string.IsNullOrWhiteSpace(c1))
                         {
                             sNo = c1;
@@ -666,18 +946,16 @@ namespace EnvanterSayimApp
                     UpsertSerial(targetRoom, targetProduct, sNo, status, result, allTouchedRooms);
                 }
             }
-            else
-            {
-                throw new Exception("Laptop listesinde 'SERİ NO' veya 'SERIAL NO' sütun başlığı bulunamadı.\nÖrnek başlık: Room | Laptop | NO | SERİ NO | DURUM");
-            }
 
             result.RoomsImported = allTouchedRooms.Count;
+            AppHelper.SyncActivePageRooms(store);
             return result;
         }
 
         private static void ImportSerialSheet(
             InventoryStore store,
             List<List<string>> rows,
+            int headerRowIdx,
             List<string> normHeader,
             int serialColIdx,
             ExcelImportResult result,
@@ -685,28 +963,24 @@ namespace EnvanterSayimApp
             RoomData defaultRoom = null,
             ProductItem defaultProduct = null)
         {
-            int roomColIdx = normHeader.FindIndex(h =>
-                h == "ROOM" || h == "ODA" || h == "ODA ADI");
-
+            int roomColIdx = FindRoomColumnIndex(normHeader);
             int prodColIdx = normHeader.FindIndex(h =>
                 h == "LAPTOP" || h == "LAPTOP MODEL" || h == "PC" || h == "BILGISAYAR" ||
                 h == "PRODUCT" || h == "URUN" || h == "URUN ADI" ||
                 h == "MODEL" || h == "CIHAZ" || h == "DEVICE");
+            int statusColIdx = normHeader.FindIndex(h => h == "DURUM" || h == "STATUS");
 
-            int statusColIdx = normHeader.FindIndex(h =>
-                h == "DURUM" || h == "STATUS");
-
-            for (int r = 1; r < rows.Count; r++)
+            for (int r = headerRowIdx + 1; r < rows.Count; r++)
             {
                 var row = rows[r];
                 if (row == null || serialColIdx >= row.Count) continue;
 
-                string serialNo = (row[serialColIdx] ?? "").Trim();
+                string serialNo = CleanCell(row[serialColIdx]);
                 if (string.IsNullOrWhiteSpace(serialNo)) continue; // Boş şablon satırlarını atla
 
-                string roomName = (roomColIdx >= 0 && roomColIdx < row.Count ? row[roomColIdx] : "").Trim();
-                string prodName = (prodColIdx >= 0 && prodColIdx < row.Count ? row[prodColIdx] : "").Trim();
-                string status = (statusColIdx >= 0 && statusColIdx < row.Count ? row[statusColIdx] : "").Trim();
+                string roomName = (roomColIdx >= 0 && roomColIdx < row.Count ? CleanCell(row[roomColIdx]) : "");
+                string prodName = (prodColIdx >= 0 && prodColIdx < row.Count ? CleanCell(row[prodColIdx]) : "");
+                string status = (statusColIdx >= 0 && statusColIdx < row.Count ? CleanCell(row[statusColIdx]) : "");
 
                 if (string.IsNullOrWhiteSpace(status)) status = store.Language == "en" ? "Active" : "Aktif";
 
@@ -753,7 +1027,6 @@ namespace EnvanterSayimApp
 
             touchedRooms.Add(room.Id);
 
-            // Eğer odadaki adet, tablodaki seri no sayısından azsa otomatik yükselt
             if (room.GetQuantity(prod.Id) < list.Count)
             {
                 room.SetQuantity(prod.Id, list.Count);
@@ -782,7 +1055,6 @@ namespace EnvanterSayimApp
             string clean = NormalizeSpaces(rawName);
             string cleanEn = AppHelper.LocalizeText(clean, true);
 
-            // Mevcut ürün havuzunda Türkçe veya İngilizce eşleşme ara (böylece fotoğraflı ürünler korunur!)
             var existing = store.Products.FirstOrDefault(p =>
             {
                 string pNorm = NormalizeSpaces(p.Name);
@@ -805,10 +1077,16 @@ namespace EnvanterSayimApp
             return created;
         }
 
+        private static string CleanCell(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return "";
+            return input.Replace('\u00A0', ' ').Replace("\uFEFF", "").Trim();
+        }
+
         private static string NormalizeSpaces(string input)
         {
             if (string.IsNullOrWhiteSpace(input)) return "";
-            var parts = input.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = CleanCell(input).Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             return string.Join(" ", parts);
         }
 
@@ -825,18 +1103,114 @@ namespace EnvanterSayimApp
             return s.ToUpperInvariant();
         }
 
-        // OpenXML (.xlsx) Okuyucu (Microsoft Excel / Google Sheets / LibreOffice Tam Uyumlu)
+        // =====================================================================
+        // 3. AKILLI DOSYA TİPİ ALGILA & OKU (.XLSX / .XLSM / .XLS / .CSV)
+        // =====================================================================
+        private static List<List<List<string>>> ReadAnySpreadsheetSheets(string filePath)
+        {
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException("Seçilen Excel dosyası bulunamadı.", filePath);
+
+            byte[] headerBytes = new byte[4];
+            int bytesRead = 0;
+            using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                bytesRead = fs.Read(headerBytes, 0, 4);
+            }
+
+            // 1) ZIP tabanlı OpenXML (.xlsx, .xlsm, .xltx) — sihirli bayt: PK\x03\x04
+            bool isZip = bytesRead >= 2 && headerBytes[0] == 0x50 && headerBytes[1] == 0x4B;
+            if (isZip)
+            {
+                return ReadXlsxSheets(filePath);
+            }
+
+            // 2) Eski ikili Excel (.xls / OLE2) — sihirli bayt: D0 CF 11 E0
+            bool isOle2 = bytesRead >= 4 && headerBytes[0] == 0xD0 && headerBytes[1] == 0xCF && headerBytes[2] == 0x11 && headerBytes[3] == 0xE0;
+            if (isOle2)
+            {
+                string convertedPath = TryConvertLegacyXlsViaExcelCom(filePath);
+                if (!string.IsNullOrEmpty(convertedPath) && File.Exists(convertedPath))
+                {
+                    try
+                    {
+                        return ReadXlsxSheets(convertedPath);
+                    }
+                    finally
+                    {
+                        try { File.Delete(convertedPath); } catch { }
+                    }
+                }
+                throw new Exception("Bu dosya eski Excel 97-2003 (.xls) formatında. Lütfen Excel'de açıp 'Farklı Kaydet → Excel Çalışma Kitabı (.xlsx)' olarak kaydedip tekrar deneyin.");
+            }
+
+            // 3) Metin tabanlı CSV / TSV
+            var csvRows = ReadCsvRows(filePath);
+            var list = new List<List<List<string>>>();
+            if (csvRows.Count > 0) list.Add(csvRows);
+            return list;
+        }
+
+        private static string TryConvertLegacyXlsViaExcelCom(string xlsPath)
+        {
+            object excelApp = null;
+            object workbooks = null;
+            object wb = null;
+            string tempXlsx = Path.Combine(Path.GetTempPath(), "envanter_conv_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                Type excelType = Type.GetTypeFromProgID("Excel.Application");
+                if (excelType == null) return null;
+
+                excelApp = Activator.CreateInstance(excelType);
+                excelType.InvokeMember("Visible", BindingFlags.SetProperty, null, excelApp, new object[] { false });
+                excelType.InvokeMember("DisplayAlerts", BindingFlags.SetProperty, null, excelApp, new object[] { false });
+
+                workbooks = excelType.InvokeMember("Workbooks", BindingFlags.GetProperty, null, excelApp, null);
+                wb = workbooks.GetType().InvokeMember("Open", BindingFlags.InvokeMethod, null, workbooks, new object[] { xlsPath, 0, true });
+                wb.GetType().InvokeMember("SaveAs", BindingFlags.InvokeMethod, null, wb, new object[] { tempXlsx, 51 }); // 51 = xlOpenXMLWorkbook (.xlsx)
+                wb.GetType().InvokeMember("Close", BindingFlags.InvokeMethod, null, wb, new object[] { false });
+                return tempXlsx;
+            }
+            catch
+            {
+                try { if (File.Exists(tempXlsx)) File.Delete(tempXlsx); } catch { }
+                return null;
+            }
+            finally
+            {
+                try { if (excelApp != null) excelApp.GetType().InvokeMember("Quit", BindingFlags.InvokeMethod, null, excelApp, null); } catch { }
+                try { if (wb != null) Marshal.ReleaseComObject(wb); } catch { }
+                try { if (workbooks != null) Marshal.ReleaseComObject(workbooks); } catch { }
+                try { if (excelApp != null) Marshal.ReleaseComObject(excelApp); } catch { }
+            }
+        }
+
+        private static ZipArchiveEntry GetZipEntryIgnoreCase(ZipArchive zip, string relativePath)
+        {
+            if (string.IsNullOrEmpty(relativePath)) return null;
+            string norm = relativePath.Replace('\\', '/').TrimStart('/');
+            while (norm.StartsWith("./", StringComparison.Ordinal)) norm = norm.Substring(2);
+            if (norm.StartsWith("../", StringComparison.Ordinal)) norm = norm.Substring(3);
+
+            var exact = zip.GetEntry(norm);
+            if (exact != null) return exact;
+
+            return zip.Entries.FirstOrDefault(e =>
+                string.Equals(e.FullName.Replace('\\', '/').TrimStart('/'), norm, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // OpenXML (.xlsx / .xlsm) Okuyucu (Microsoft Excel / Google Sheets / LibreOffice / WPS Tam Uyumlu)
         private static List<List<List<string>>> ReadXlsxSheets(string filePath)
         {
             var sheetsData = new List<List<List<string>>>();
 
-            // Excel dosyası açık olsa bile okuyabilmek için FileShare.ReadWrite kullan
             using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
-                // 1. SharedStrings tablosunu oku (Microsoft Excel metinleri genelde burada tutar)
+                // 1. SharedStrings tablosunu büyük/küçük harf duyarsız oku
                 var sharedStrings = new List<string>();
-                var ssEntry = zip.GetEntry("xl/sharedStrings.xml");
+                var ssEntry = GetZipEntryIgnoreCase(zip, "xl/sharedStrings.xml");
                 if (ssEntry != null)
                 {
                     using (var stream = ssEntry.Open())
@@ -845,7 +1219,6 @@ namespace EnvanterSayimApp
                         XNamespace ns = doc.Root.GetDefaultNamespace();
                         foreach (var si in doc.Root.Elements(ns + "si"))
                         {
-                            // Hem basit <t> hem zengin metin <r><t> parçalarını birleştir
                             string fullText = string.Concat(si.Descendants(ns + "t").Select(t => t.Value));
                             sharedStrings.Add(fullText);
                         }
@@ -854,12 +1227,12 @@ namespace EnvanterSayimApp
 
                 // 2. Worksheet yollarını workbook.xml sırasına göre bul
                 var sheetPaths = new List<string>();
-                var wbEntry = zip.GetEntry("xl/workbook.xml");
-                var relsEntry = zip.GetEntry("xl/_rels/workbook.xml.rels");
+                var wbEntry = GetZipEntryIgnoreCase(zip, "xl/workbook.xml");
+                var relsEntry = GetZipEntryIgnoreCase(zip, "xl/_rels/workbook.xml.rels");
 
                 if (wbEntry != null && relsEntry != null)
                 {
-                    var ridToTarget = new Dictionary<string, string>();
+                    var ridToTarget = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     using (var rs = relsEntry.Open())
                     {
                         var rdoc = XDocument.Load(rs);
@@ -869,7 +1242,7 @@ namespace EnvanterSayimApp
                             string id = (string)rel.Attribute("Id");
                             string target = (string)rel.Attribute("Target");
                             if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(target))
-                                ridToTarget[id] = target.TrimStart('/');
+                                ridToTarget[id] = target.Replace('\\', '/').TrimStart('/');
                         }
                     }
 
@@ -883,6 +1256,8 @@ namespace EnvanterSayimApp
                             string rid = (string)sheetEl.Attribute(rAttrNs + "id");
                             if (!string.IsNullOrEmpty(rid) && ridToTarget.TryGetValue(rid, out string target))
                             {
+                                while (target.StartsWith("./", StringComparison.Ordinal)) target = target.Substring(2);
+                                while (target.StartsWith("../", StringComparison.Ordinal)) target = target.Substring(3);
                                 string fullPath = target.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)
                                     ? target
                                     : "xl/" + target;
@@ -895,7 +1270,8 @@ namespace EnvanterSayimApp
                 if (sheetPaths.Count == 0)
                 {
                     sheetPaths = zip.Entries
-                        .Where(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                        .Where(e => e.FullName.Replace('\\', '/').StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase)
+                                 && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
                         .OrderBy(e => e.FullName)
                         .Select(e => e.FullName)
                         .ToList();
@@ -904,7 +1280,7 @@ namespace EnvanterSayimApp
                 // 3. Her worksheet'i satır/sütun ızgarasına dönüştür
                 foreach (var path in sheetPaths)
                 {
-                    var entry = zip.GetEntry(path);
+                    var entry = GetZipEntryIgnoreCase(zip, path);
                     if (entry == null) continue;
 
                     var grid = new List<List<string>>();
@@ -927,7 +1303,7 @@ namespace EnvanterSayimApp
                                 while (rowCells.Count <= colIdx)
                                     rowCells.Add("");
 
-                                string cellType = (string)cEl.Attribute("t") ?? "";
+                                string cellType = ((string)cEl.Attribute("t") ?? "").Trim();
                                 string cellValue = "";
 
                                 if (cellType == "s")
@@ -939,6 +1315,10 @@ namespace EnvanterSayimApp
                                 else if (cellType == "inlineStr")
                                 {
                                     cellValue = string.Concat(cEl.Descendants(ns + "t").Select(t => t.Value));
+                                }
+                                else if (cellType == "e")
+                                {
+                                    cellValue = ""; // #DIV/0!, #VALUE! vb. Excel formül hatalarını yoksay
                                 }
                                 else
                                 {
@@ -961,23 +1341,69 @@ namespace EnvanterSayimApp
             return sheetsData;
         }
 
-        // CSV Okuyucu (Noktalı virgül, virgül veya tab ayraçlı)
+        // CSV Okuyucu (Excel'de açık dosya desteği + UTF-8 / Türkçe Windows-1254 otomatik algılama)
         private static List<List<string>> ReadCsvRows(string filePath)
         {
+            byte[] rawBytes;
+            using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var ms = new MemoryStream())
+            {
+                fs.CopyTo(ms);
+                rawBytes = ms.ToArray();
+            }
+
+            string content = DecodeTextSmart(rawBytes);
             var result = new List<List<string>>();
-            string content = File.ReadAllText(filePath, Encoding.UTF8);
             var lines = content.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
             if (lines.Length == 0) return result;
 
+            // Excel'in bazen eklediği "sep=;" satırını otomatik tanı ve atla
+            int startLine = 0;
             char sep = ';';
-            if (!lines[0].Contains(";") && lines[0].Contains(",")) sep = ',';
-            else if (!lines[0].Contains(";") && lines[0].Contains("\t")) sep = '\t';
-
-            foreach (var rawLine in lines)
+            string firstTrim = lines[0].Trim();
+            if (firstTrim.StartsWith("sep=", StringComparison.OrdinalIgnoreCase) && firstTrim.Length >= 5)
             {
-                result.Add(ParseCsvLine(rawLine, sep));
+                sep = firstTrim[4];
+                startLine = 1;
+            }
+            else
+            {
+                string probe = lines[0];
+                int semi = probe.Count(c => c == ';');
+                int comma = probe.Count(c => c == ',');
+                int tab = probe.Count(c => c == '\t');
+                if (tab > semi && tab > comma) sep = '\t';
+                else if (comma > semi) sep = ',';
+                else sep = ';';
+            }
+
+            for (int i = startLine; i < lines.Length; i++)
+            {
+                result.Add(ParseCsvLine(lines[i], sep));
             }
             return result;
+        }
+
+        private static string DecodeTextSmart(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0) return "";
+            // UTF-8 BOM varsa direkt UTF-8
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+            // UTF-16 LE BOM
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+
+            try
+            {
+                // Katı UTF-8 kontrolü: geçersiz Türkçe ANSI baytları varsa hata atar -> Windows-1254'e düşer
+                return new UTF8Encoding(false, true).GetString(bytes);
+            }
+            catch
+            {
+                try { return Encoding.GetEncoding(1254).GetString(bytes); }
+                catch { return Encoding.Default.GetString(bytes); }
+            }
         }
 
         private static List<string> ParseCsvLine(string line, char sep)
@@ -1003,7 +1429,7 @@ namespace EnvanterSayimApp
                 }
                 else if (ch == sep && !inQuotes)
                 {
-                    cells.Add(sb.ToString().Trim());
+                    cells.Add(CleanCell(sb.ToString()));
                     sb.Clear();
                 }
                 else
@@ -1011,7 +1437,7 @@ namespace EnvanterSayimApp
                     sb.Append(ch);
                 }
             }
-            cells.Add(sb.ToString().Trim());
+            cells.Add(CleanCell(sb.ToString()));
             return cells;
         }
     }
